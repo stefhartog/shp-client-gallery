@@ -60,10 +60,31 @@ nothing is lost. (Alternative if you want to keep it: drop the Custom Location a
 `location ^~ /gallery { proxy_pass http://192.168.1.80:8087; }` in the host's Advanced tab;
 `^~` wins over NPM's asset rule.)
 
-## 4. Check
+## 4. Send FileBrowser's share links to the gallery (optional)
+
+So the link FileBrowser gives you (`/public/share/<hash>`) opens the gallery. NPM →
+`files.stefhartog.com` → Edit → **Advanced** tab → paste (below anything already there) → Save:
+
+```nginx
+# FileBrowser share links open the gallery: /public/share/<hash>[/<folder>] -> /gallery/<hash>[/<folder>]
+# Add ?original=1 to a share link to get FileBrowser's own share page (needed for upload shares).
+location ~ ^/public/share/(?<shp_hash>[A-Za-z0-9_-]+)(?<shp_rest>/.*)?$ {
+    if ($arg_original = "") {
+        return 302 /gallery/$shp_hash$shp_rest;
+    }
+    include conf.d/include/proxy.conf;
+}
+```
+
+`proxy.conf` is NPM's own include that forwards to the host's normal target (FileBrowser), so
+`?original=1` behaves exactly like before. The gallery itself never uses `/public/share/`.
+
+## 5. Check
 
 - `https://files.stefhartog.com/gallery/<shareHash>` shows the gallery.
-- FileBrowser itself, including `/public/share/<hash>`, works as before.
+- `https://files.stefhartog.com/public/share/<shareHash>` redirects to it (if step 4 is set up).
+- `https://files.stefhartog.com/public/share/<shareHash>?original=1` shows FileBrowser's page.
+- FileBrowser itself works as before.
 
 If the gallery page loads but stays empty or says "Something went wrong": the address must be the
 FileBrowser domain, not `:8087`. If NPM shows a 502: the router can't reach `192.168.1.80:8087`
