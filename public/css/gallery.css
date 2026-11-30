@@ -391,7 +391,10 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
   cursor: pointer;
 }
 .menu button:hover, .menu button:focus-visible { background: var(--surface-hover); outline: none; }
-.menu svg { width: 18px; height: 18px; color: var(--muted); }
+/* The icon's wrapper is a flex box and the svg a block, so no text baseline gap pushes the icon
+   up: icon and label are centred on each other. */
+.menu button > span { display: flex; flex: none; }
+.menu svg { display: block; width: 18px; height: 18px; color: var(--muted); }
 
 @keyframes pop { from { opacity: 0; transform: scale(0.96); } }
 
