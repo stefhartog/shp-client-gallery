@@ -199,6 +199,7 @@ export function createGrid(items, handlers) {
     if (placed >= items.length) {
       more.remove();
       observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
     }
   }
 
@@ -220,6 +221,22 @@ export function createGrid(items, handlers) {
     if (entries.at(-1).isIntersecting) pump();
   }, { rootMargin: '150% 0px' });
 
+  // The observer only reports when the placeholder enters or leaves that zone. With cached
+  // previews a batch finishes in a flash: new rows push the placeholder away ("not near, stop"),
+  // and if the client is already scrolling down it is back in the zone before the browser looks
+  // again, so no new report ever comes and loading stalls with the placeholder in view. So also
+  // check while scrolling (at most once per frame; pump() itself decides if anything is needed).
+  let scrollCheckQueued = false;
+  const onScroll = () => {
+    if (scrollCheckQueued) return;
+    scrollCheckQueued = true;
+    requestAnimationFrame(() => {
+      scrollCheckQueued = false;
+      pump();
+    });
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+
   const resizeObserver = new ResizeObserver(() => relayout());
 
   // Start once the grid is in the page, so its width is known.
@@ -235,6 +252,7 @@ export function createGrid(items, handlers) {
     stopped = true; // stop warming up when the client leaves this folder
     observer.disconnect();
     resizeObserver.disconnect();
+    window.removeEventListener('scroll', onScroll);
   };
   // Scroll the grid to an item (when the lightbox closes on another one). If the lightbox went
   // past what is laid out, make sure those previews load.
