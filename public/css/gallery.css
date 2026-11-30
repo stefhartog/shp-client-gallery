@@ -301,23 +301,19 @@ button, .button { font: inherit; }
 }
 .tile.selected img { transform: scale(0.94); border-radius: var(--radius); }
 
-/* Flagged for editing: small flag, top left (the selection check is top right). */
+/* Flagged for editing: just a small grey flag, top left (the selection check is top right).
+   No round background, so it reads as a marker, not a button. The soft shadow keeps it visible
+   on light photos. */
 .flag-badge {
   position: absolute;
   top: 8px;
   left: 8px;
   display: none;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--flag);
-  color: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  color: var(--flag);
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.6));
   pointer-events: none;
 }
-.flag-badge svg { width: 14px; height: 14px; }
+.flag-badge svg { display: block; width: 18px; height: 18px; }
 .tile.flagged .flag-badge { display: flex; }
 
 /* ---- Right-click / long-press menu --------------------------------------- */
