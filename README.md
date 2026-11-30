@@ -45,6 +45,7 @@ FileBrowser domain to it. Updating = copy the contents of `public/` to the serve
 | `public/js/selection.js` | Grid menu (Open, Download, Select) and selecting several items to download as one zip. |
 | `public/js/gestures.js` | Right-click and long-press detection (iOS has no native long-press event). |
 | `public/js/menu.js` | The small pop-up menu and the short messages (toasts), shared by the grid and the lightbox. |
+| `public/js/help.js` | "How this gallery works" panel, opened from the logo; pictures use the real buttons. |
 | `public/js/flags.js` | Photos flagged for editing (kept on the client's device) and the list for "Send to Stef". |
 | `public/js/lightbox.js` | PhotoSwipe viewer with download button and filename; plays videos too. |
 | `public/vendor/photoswipe/` | PhotoSwipe 5.4.4 (local copy, no CDN). |

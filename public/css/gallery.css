@@ -74,10 +74,16 @@ button, .button { font: inherit; }
   flex: none;
   height: 40px;
   aspect-ratio: 1;
+  padding: 0;
+  border: 0;
   background: var(--accent);
   -webkit-mask: url(../assets/aperture-portrait-logo.svg) no-repeat center / contain;
           mask: url(../assets/aperture-portrait-logo.svg) no-repeat center / contain;
 }
+/* The logo in the top bar is a button that opens the help. */
+button.brand { cursor: pointer; transition: opacity 0.15s ease; }
+@media (hover: hover) { button.brand:hover { opacity: 0.8; } }
+button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 50%; }
 
 .topbar-actions { display: flex; gap: 8px; }
 
@@ -410,6 +416,148 @@ button, .button { font: inherit; }
 .toast[hidden] { display: none; }
 /* Keeps the translateX(-50%) centring while it slides in. */
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
+
+/* ---- Help ("How this gallery works", js/help.js) ------------------------ */
+
+body.help-open { overflow: hidden; } /* the gallery behind it doesn't scroll */
+
+.help {
+  position: fixed;
+  inset: 0;
+  z-index: 300000; /* above the lightbox and the menu */
+  display: flex;
+  justify-content: center;
+  background: rgb(0 0 0 / 0.6);
+  animation: fade-in 0.15s ease;
+}
+.help-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  height: 100%;
+  background: var(--bg);
+}
+@media (min-width: 700px) {
+  .help { align-items: center; padding: 32px; }
+  .help-sheet { height: auto; max-height: 100%; border: 1px solid #2a2a2a; border-radius: 16px; overflow: hidden; }
+}
+
+.help-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--page-pad);
+  padding-top: max(12px, env(safe-area-inset-top));
+  border-bottom: 1px solid #222;
+}
+.help-head h1 { flex: 1; margin: 0; font-size: 18px; font-weight: 500; }
+.help-head .brand { height: 32px; }
+
+.help-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px var(--page-pad) max(28px, env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: 15px;
+}
+.help-section { padding: 18px 0; border-bottom: 1px solid #1d1d1d; }
+.help-section:last-of-type { border-bottom: 0; }
+.help-section h2 { margin: 0 0 6px; color: var(--text); font-size: 17px; font-weight: 500; }
+.help-section h3 { margin: 16px 0 4px; color: var(--text); font-size: 14px; font-weight: 600; letter-spacing: 0.02em; }
+.help-section p { margin: 0 0 8px; }
+.help-steps { margin: 6px 0 0; padding-left: 18px; }
+.help-steps li { margin: 4px 0; }
+.help-steps li::marker { color: #555; }
+.help-caption { margin-top: 4px; font-size: 13px; }
+.help-tip {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.help-tip strong { color: var(--text); font-weight: 600; }
+.help-foot { margin: 20px 0 0; text-align: center; font-size: 14px; }
+
+/* Pictures: real buttons, shown as examples (not clickable). */
+.help-pic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  pointer-events: none;
+}
+.help-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.help-muted { color: var(--muted); font-size: 13px; }
+.help-pic .button > span:has(> svg) { display: flex; }
+
+.help-gesture {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 76px;
+  padding: 10px 4px 8px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+.help-gesture svg { display: block; width: 36px; height: 36px; color: var(--accent); }
+
+.help-viewerbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #000;
+}
+.icon-button.help-light { background: var(--accent); color: var(--accent-text); }
+.icon-button.help-flagged { background: var(--flag); color: #fff; }
+
+.help-tile {
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 80px;
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, #3a3631, #1f1d1b);
+}
+.help-tile .flag-mini { position: absolute; top: 5px; left: 5px; color: var(--flag); filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.6)); }
+.help-tile .flag-mini svg { display: block; width: 16px; height: 16px; }
+.help-tile.is-selected { outline: 2px solid var(--accent); outline-offset: -2px; }
+.help-tile .check-mini {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.help-tile .check-mini svg { width: 13px; height: 13px; }
+
+.help-menu {
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid #2a2a2a;
+  border-radius: 12px;
+  background: rgb(28 28 28);
+}
+.help-menu-title { padding: 6px 10px 8px; border-bottom: 1px solid #2a2a2a; margin-bottom: 4px; font-size: 12px; }
+.help-menu-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--text); font-size: 15px; }
+.help-menu-item svg { display: block; width: 18px; height: 18px; color: var(--muted); }
 
 /* ---- Soft save protection: no long-press "Save image" callout, no drag --- */
 

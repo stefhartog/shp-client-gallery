@@ -8,6 +8,7 @@ import { openLightbox } from './lightbox.js';
 import { createSelection } from './selection.js';
 import { isFlagged, flagCount, flagList } from './flags.js';
 import { showToast } from './menu.js';
+import { setHelpContext } from './help.js';
 
 const app = () => document.getElementById('app');
 const actions = () => document.getElementById('actions');
@@ -92,6 +93,7 @@ async function loadDurations(hash, items, grid) {
  */
 export function showFolder({ hash, path, listing, info, rootName }) {
   const canDownload = !info.disableDownload;
+  setHelpContext({ canDownload, inShare: true }); // the help leaves out downloading if it's off
   const folders = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
   // "photos" holds videos too: they share the grid, the lightbox and the selection.
   let photos = (listing.files || []).filter(mediaKind).sort(sortByName).map((file) => {

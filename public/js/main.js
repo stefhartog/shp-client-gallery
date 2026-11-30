@@ -2,6 +2,7 @@
 import { getShareInfo, getListing, getPassword, setPassword, clearPassword } from './api.js';
 import { parseLocation } from './router.js';
 import { showLoading, showFolder, showPassword, showMessage } from './views.js';
+import { openHelp } from './help.js';
 
 const shareInfoCache = new Map(); // hash → share info (it doesn't change while browsing)
 const rootNames = new Map();      // hash → name of the share's top folder
@@ -91,5 +92,8 @@ window.addEventListener('gallery:navigate', () => render());
 document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('.tile, .album, .pswp')) e.preventDefault();
 });
+
+// The logo opens "How this gallery works".
+document.querySelector('.topbar .brand')?.addEventListener('click', openHelp);
 
 render();
