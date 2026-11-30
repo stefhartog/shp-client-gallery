@@ -196,12 +196,13 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 
 .albums {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  /* One more column than a photo-sized tile would need, so albums stay a bit smaller. */
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--gap);
   margin-bottom: 28px;
 }
-@media (min-width: 700px)  { .albums { grid-template-columns: repeat(3, 1fr); } }
-@media (min-width: 1100px) { .albums { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 700px)  { .albums { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 1100px) { .albums { grid-template-columns: repeat(5, 1fr); } }
 
 .album {
   position: relative;
@@ -223,13 +224,16 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 .album-name {
   position: absolute;
   z-index: 1;
-  left: 12px;
-  right: 12px;
-  bottom: 10px;
-  font-size: 15px;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  font-size: 13px;
+  line-height: 1.25;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+
+@media (min-width: 700px) { .album-name { font-size: 14px; left: 12px; right: 12px; bottom: 10px; } }
 
 /* ---- Photo grid (justified rows, built by js/grid.js) ------------------- */
 /* Row heights and tile widths are set by grid.js; the gap between rows matches the gap

@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, downloadUrl, zipUrl, streamUrl, getFileInfo } from './api.js';
+import { previewUrl, downloadUrl, zipUrl, streamUrl, getFileInfo, getListing } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -54,6 +54,34 @@ function mediaKind(file) {
   if (file.type?.startsWith('image/') && file.hasPreview) return 'photo';
   if (file.type?.startsWith('video/')) return 'video';
   return null;
+}
+
+// A cover for a folder that has only subfolders: the first photo found by going into the first
+// subfolder (in name order), up to a few levels deep. Costs one small listing per level, and
+// only for folders that have no photos of their own.
+const COVER_DEPTH = 3;
+async function findCover(hash, folderPath, depth = COVER_DEPTH) {
+  const listing = await getListing(hash, folderPath);
+  const photo = (listing.files || []).filter((f) => mediaKind(f) === 'photo').sort(sortByName)[0];
+  if (photo) return `${folderPath}${photo.name}`;
+  if (depth <= 1) return null;
+  const sub = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName)[0];
+  return sub ? findCover(hash, `${folderPath}${sub.name}/`, depth - 1) : null;
+}
+
+async function borrowCover(img, hash, folderPath) {
+  img.onerror = null; // only try once
+  img.style.visibility = 'hidden';
+  try {
+    const cover = await findCover(hash, folderPath);
+    if (cover && img.isConnected) {
+      img.onerror = () => img.remove();
+      img.onload = () => { img.style.visibility = ''; };
+      img.src = previewUrl(hash, cover, CONFIG.gridSize);
+      return;
+    }
+  } catch { /* no cover then */ }
+  img.remove();
 }
 
 export function showLoading() {
@@ -184,8 +212,9 @@ export function showFolder({ hash, path, listing, info, rootName }) {
               alt: '',
               loading: 'lazy',
               draggable: 'false',
-              // Folders without images have no cover; leave the dark tile.
-              onerror: (e) => e.target.remove(),
+              // FileBrowser has no cover for a folder without photos of its own; borrow one from
+              // its subfolders instead (or leave the dark tile).
+              onerror: (e) => borrowCover(e.target, hash, folderPath),
             }),
             h('span', { class: 'album-name' }, folder.name));
         }))
