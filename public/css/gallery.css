@@ -548,7 +548,13 @@ button, .button { font: inherit; }
   text-decoration: none;
   opacity: 1;
 }
-.pswp__button--download-button:hover { filter: brightness(1.08); }
+/* Hover effects only where there is a real mouse: on phones a tap leaves :hover "stuck", and
+   iPhones can spend the first tap on showing the hover state. */
+@media (hover: hover) {
+  .pswp__button--download-button:hover { filter: brightness(1.08); }
+  .pswp__button--close:hover,
+  .pswp__button--flag-button:hover { background: var(--surface-hover); }
+}
 .pswp__button--download-button svg { width: 18px; height: 18px; flex: none; }
 /* Phones: icon-only Download, so the file name next to the counter has room to be read. */
 @media (max-width: 480px) {
@@ -570,12 +576,16 @@ button, .button { font: inherit; }
   color: var(--text);
   opacity: 1;
 }
-.pswp__button--close:hover,
-.pswp__button--flag-button:hover { background: var(--surface-hover); }
 .pswp__button--close svg,
 .pswp__button--flag-button svg { width: 18px; height: 18px; }
 .pswp__button.pswp__button--flag-button.is-flagged,
 .pswp__button.pswp__button--flag-button.is-flagged:hover { background: var(--flag); color: #fff; }
+/* The flag button holds both icons; show the outline or the filled one. */
+.pswp__button--flag-button .icon-off,
+.pswp__button--flag-button .icon-on { display: flex; }
+.pswp__button--flag-button .icon-on,
+.pswp__button--flag-button.is-flagged .icon-off { display: none; }
+.pswp__button--flag-button.is-flagged .icon-on { display: flex; }
 
 .pswp__button--download-button:focus-visible,
 .pswp__button--flag-button:focus-visible,

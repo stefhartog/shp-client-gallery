@@ -92,5 +92,9 @@ FileBrowser domain, not `:8087`. If NPM shows a 502: the router can't reach `192
 
 ## Updating
 
-Copy the contents of `public/` over `appdata/shp-gallery/site/` again. No restart needed;
-`index.html` is never cached, so clients get the new version on their next visit.
+Copy the contents of `public/` over `appdata/shp-gallery/site/` again. No restart needed: all
+files are served with `Cache-Control: no-cache` (browsers check for a newer version on each visit),
+so clients get the new version on their next visit without clearing their cache.
+
+If you change `deploy/nginx.conf`: copy it to `appdata/shp-gallery/nginx.conf` and restart the
+`shp-gallery` container.

@@ -33,6 +33,51 @@ function setUpMenu(pswp, photos, hash, canDownload) {
   pswp.on('close', closeMenu);
 }
 
+// After a swipe the photo glides into place for a moment. A tap on a button during that glide
+// makes PhotoSwipe stop the glide a few pixels short; it then treats the strip as still being
+// swiped and cancels the button's click, so e.g. Download does nothing until the next tap.
+// Finish the glide instantly when a button is touched, before PhotoSwipe sees the touch
+// (capture phase), so the tap always counts.
+function settleBeforeButtonTaps(pswp) {
+  pswp.element.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.pswp__button') && pswp.mainScroll.isShifted()) {
+      pswp.mainScroll.moveIndexBy(0, false);
+    }
+  }, true);
+}
+
+// On touch screens the lightbox buttons act when the finger lifts, not on the "click" that the
+// browser makes from the tap afterwards. For a few seconds after a swipe, phones can hold back or
+// drop that click (the first tap then seems to do nothing). The finger-up itself always arrives.
+// The click that may still follow is swallowed, so nothing happens twice. Mouse use is unchanged.
+let lastTouchAction = 0;
+document.addEventListener('click', (e) => {
+  // Only real clicks: startDownload() makes its own (untrusted) click, which must go through.
+  if (e.isTrusted && Date.now() - lastTouchAction < 700) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
+
+function actOnTouchRelease(pswp, actions) {
+  let down = null;
+  pswp.element.addEventListener('pointerdown', (e) => {
+    const button = e.pointerType !== 'mouse' && e.target.closest('.pswp__button');
+    down = button ? { button, id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+  }, true);
+  pswp.element.addEventListener('pointerup', (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    const { button, x, y } = down;
+    down = null;
+    if (Math.hypot(e.clientX - x, e.clientY - y) > 15) return; // a drag that started on a button
+    const selector = Object.keys(actions).find((s) => button.matches(s));
+    if (!selector) return;
+    actions[selector]();
+    lastTouchAction = Date.now();
+  }, true);
+  pswp.element.addEventListener('pointercancel', () => { down = null; }, true);
+}
+
 // PhotoSwipe needs each image's size before it loads. The grid has usually measured it already;
 // if not we guess 2:3 portrait, and correct it once the large preview arrives.
 function displaySize(photo) {
@@ -178,12 +223,13 @@ export function openLightbox({ photos, index, grid, hash, canDownload }) {
       ariaLabel: 'Flag for editing',
       order: 22,
       isButton: true,
-      html: icons.flag,
+      // Both icons stay in the button and CSS shows one. Swapping the icon's HTML instead would
+      // remove the element under a finger that is just tapping it, and the tap would be lost.
+      html: `<span class="icon-off">${icons.flag}</span><span class="icon-on">${icons.flagFilled}</span>`,
       onInit: (el) => {
         const refresh = () => {
           const on = isFlagged(hash, photos[pswp.currIndex].path);
           el.classList.toggle('is-flagged', on);
-          el.innerHTML = on ? icons.flagFilled : icons.flag;
           el.setAttribute('aria-pressed', String(on));
           el.title = on ? 'Flagged for editing. Tap to unflag (F)' : 'Flag for editing (F)';
         };
@@ -250,5 +296,11 @@ export function openLightbox({ photos, index, grid, hash, canDownload }) {
 
   pswp.init();
   setUpMenu(pswp, photos, hash, canDownload); // needs pswp.element, which init() creates
+  settleBeforeButtonTaps(pswp);
+  actOnTouchRelease(pswp, {
+    '.pswp__button--close': () => pswp.close(),
+    '.pswp__button--flag-button': () => toggleFlag(hash, photos[pswp.currIndex].path),
+    '.pswp__button--download-button': () => startDownload(photos[pswp.currIndex].downloadHref),
+  });
   return pswp;
 }
