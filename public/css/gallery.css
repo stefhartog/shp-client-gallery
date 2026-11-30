@@ -62,6 +62,9 @@ button, .button { font: inherit; }
   gap: 12px;
   padding: 12px var(--page-pad);
   padding-top: max(12px, env(safe-area-inset-top));
+  /* The bar's background spans the window, but the logo and buttons line up with the page
+     content, which stops at --max-width on wide screens. */
+  padding-inline: max(var(--page-pad), calc((100% - var(--max-width)) / 2 + var(--page-pad)));
   background: rgb(13 13 13 / 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
