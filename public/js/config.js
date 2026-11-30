@@ -32,6 +32,9 @@ export const CONFIG = {
   adminApiBase: '/api',        // FileBrowser's logged-in API
   adminSource: 'files',        // FileBrowser source name
   adminRootName: 'All files',  // title of the top folder
+  // Chosen album cover: a small hidden file in the folder, {"cover": "<file name>"}. Hidden files
+  // don't show in shares or their zips, but the gallery can still read this one by name.
+  coverFile: '.cover.json',
   // Settings for new share links: what FileBrowser's own share form sends with nothing changed
   // (captured 2026-11-30, see docs/API.md). Change here to change all new links.
   adminShareDefaults: {

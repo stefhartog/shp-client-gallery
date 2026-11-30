@@ -1,9 +1,9 @@
 // Admin mode (/gallery/admin): Stef browsing his own FileBrowser files with his FileBrowser login,
 // with "Share link" in the menus. Clients never get here: without that login FileBrowser answers
 // every admin request with 401 (see main.js).
-import { BASE_PATH } from './config.js';
+import { CONFIG, BASE_PATH } from './config.js';
 import { icons } from './dom.js';
-import { getSharesFor, createShare } from './api.js';
+import { getSharesFor, createShare, getListing, previewUrl } from './api.js';
 import { openMenu, showToast } from './menu.js';
 
 const galleryLink = (hash) => `${location.origin}${BASE_PATH}${encodeURIComponent(hash)}`;
@@ -57,5 +57,60 @@ async function copyAgain(url) {
     showToast('Link copied');
   } catch {
     window.prompt('Copy this link:', url); // last resort, works everywhere
+  }
+}
+
+// ---- Prepare previews -------------------------------------------------------------------------
+// Asks FileBrowser for the grid preview (640 px) of every photo and video in a folder and all its
+// subfolders, with HEAD requests: FileBrowser makes and caches each preview, so clients don't wait
+// for it later. Previews already cached cost almost nothing. Runs in this page: leaving the
+// gallery or reloading stops it (moving between folders doesn't).
+
+const PARALLEL = 3;
+let preparing = false;
+
+const isMedia = (f) => !f.hidden && ((f.type?.startsWith('image/') && f.hasPreview) || f.type?.startsWith('video/'));
+
+export async function preparePreviews(folderPath, name) {
+  if (preparing) { showToast('Already preparing previews'); return; }
+  preparing = true;
+  const admin = CONFIG.adminSlug;
+  let folders = 0;
+  let done = 0;
+  let failed = 0;
+  const files = [];
+  try {
+    // 1. Find everything (one listing per folder).
+    const queue = [folderPath];
+    while (queue.length) {
+      const path = queue.shift();
+      const listing = await getListing(admin, path);
+      folders++;
+      for (const f of listing.files || []) if (isMedia(f)) files.push(path + f.name);
+      for (const d of listing.folders || []) if (!d.hidden) queue.push(`${path}${d.name}/`);
+      showToast(`Looking through ${name}… ${files.length} found`);
+    }
+    // 2. Ask for each preview, a few at a time.
+    let next = 0;
+    const worker = async () => {
+      while (next < files.length) {
+        const path = files[next++];
+        try {
+          const res = await fetch(previewUrl(admin, path, CONFIG.gridSize), { method: 'HEAD', credentials: 'same-origin', cache: 'no-store' });
+          if (!res.ok) failed++;
+        } catch { failed++; }
+        done++;
+        showToast(`Preparing previews… ${done} / ${files.length}`);
+      }
+    };
+    await Promise.all(Array.from({ length: PARALLEL }, worker));
+    const where = `${folders} folder${folders === 1 ? '' : 's'}`;
+    showToast(failed
+      ? `Previews ready: ${done - failed} of ${files.length} in ${where} (${failed} failed)`
+      : `Previews ready: ${files.length} in ${where}`);
+  } catch (err) {
+    showToast(err.status === 401 ? 'Log in to FileBrowser first' : 'Couldn’t prepare previews');
+  } finally {
+    preparing = false;
   }
 }

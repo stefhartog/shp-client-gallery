@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, downloadUrl, zipUrl, streamUrl, getFileInfo, getListing, isAdmin } from './api.js';
+import { previewUrl, downloadUrl, zipUrl, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -9,7 +9,7 @@ import { createSelection } from './selection.js';
 import { isFlagged, flagCount, flagList } from './flags.js';
 import { showToast, openMenu } from './menu.js';
 import { watchMenuGesture } from './gestures.js';
-import { shareLink } from './admin.js';
+import { shareLink, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
 import { splitFolderName } from './names.js';
 
@@ -90,6 +90,24 @@ async function borrowCover(img, hash, folderPath) {
     }
   } catch { /* no cover then */ }
   img.remove();
+}
+
+// An album tile's picture: the cover chosen in admin mode if there is one, else FileBrowser's
+// folder preview (its first photo), else a photo borrowed from a subfolder, else the dark tile.
+function albumCover(hash, folderPath) {
+  const img = h('img', { alt: '', loading: 'lazy', draggable: 'false' });
+  const folderPreview = () => {
+    // FileBrowser has no cover for a folder without photos of its own; borrow one from its
+    // subfolders instead.
+    img.onerror = () => borrowCover(img, hash, folderPath);
+    img.src = previewUrl(hash, folderPath, CONFIG.gridSize);
+  };
+  getCover(hash, folderPath).then((name) => {
+    if (!name) return folderPreview();
+    img.onerror = folderPreview; // the chosen photo was removed or renamed
+    img.src = previewUrl(hash, folderPath + name, CONFIG.gridSize);
+  });
+  return img;
 }
 
 // The name on an album tile, with the date from the name (if any) as a smaller line above it,
@@ -232,21 +250,26 @@ export function showFolder({ hash, path, listing, info, rootName }) {
         folders.map((folder) => {
           const folderPath = `${path}${folder.name}/`;
           const album = internalLink(folderHref(hash, folderPath), { class: 'album' },
-            h('img', {
-              src: previewUrl(hash, folderPath, CONFIG.gridSize),
-              alt: '',
-              loading: 'lazy',
-              draggable: 'false',
-              // FileBrowser has no cover for a folder without photos of its own; borrow one from
-              // its subfolders instead (or leave the dark tile).
-              onerror: (e) => borrowCover(e.target, hash, folderPath),
-            }),
+            albumCover(hash, folderPath),
             albumLabel(folder.name),
             admin && folder.isShared ? h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }) : null);
           if (admin) adminAlbumMenu(album, folderPath, folder.name);
           return album;
         }))
     : null;
+
+  // Admin: the cover this folder shows as an album tile in its parent folder.
+  let cover = null;
+  if (admin && !single) getCover(hash, path).then((name) => { cover = name; });
+  async function chooseCover(name) {
+    try {
+      if (name) await setCover(path, name); else await clearCover(path);
+      cover = name;
+      showToast(name ? 'Album cover set' : 'Album cover removed; back to the first photo');
+    } catch (err) {
+      showToast(err.status === 401 ? 'Log in to FileBrowser first' : 'Couldn’t change the album cover');
+    }
+  }
 
   // Admin: right-click / long-press on an album offers its share link.
   function adminAlbumMenu(album, folderPath, name) {
@@ -257,12 +280,27 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       items: [
         { label: 'Open', icon: icons.expand, action: () => navigate(folderHref(hash, folderPath)) },
         { label: 'Share link', icon: icons.link, action: () => shareLink(folderPath, name, x, y).then((s) => s && markShared(album)) },
-      ],
+        coverItem(album),
+        { label: 'Prepare previews', icon: icons.grid, action: () => preparePreviews(folderPath, splitFolderName(name).title) },
+      ].filter(Boolean),
     }));
     // The finger lifting after a long-press is not a tap; don't open the album.
     album.addEventListener('click', (e) => {
       if (press.wasLongPress()) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
+  }
+  // Admin: an album's picture as the cover of the folder we're in (for folders that hold only
+  // albums). Stored relative to this folder ("Sub/SHP04821.jpg"), so it works the same in admin
+  // mode and in a share, whose paths start lower down.
+  function coverItem(album) {
+    if (single || path === '/') return null; // the top folder has no album tile anywhere
+    const img = album.querySelector('img');
+    const shown = img?.naturalWidth ? new URL(img.src).searchParams.get('path') : null;
+    if (!shown?.startsWith(path)) return null; // no picture on this tile (yet)
+    const rel = shown.slice(path.length);
+    return rel === cover
+      ? { label: 'Remove as album cover', icon: icons.image, action: () => chooseCover(null) }
+      : { label: `Use as cover for “${title}”`, icon: icons.image, action: () => chooseCover(rel) };
   }
   function markShared(album) {
     if (!album.querySelector('.album-shared')) {
@@ -339,9 +377,14 @@ export function showFolder({ hash, path, listing, info, rootName }) {
         grid: thisGrid,
         hash,
         canDownload,
-        // Admin: "Share link" in the photo menu too.
+        // Admin: "Share link" and the album cover in the photo menu too.
         extraItems: admin
-          ? (photo, x, y) => [{ label: 'Share link', icon: icons.link, action: () => shareLink(photo.path, photo.name, x, y) }]
+          ? (photo, x, y) => [
+              { label: 'Share link', icon: icons.link, action: () => shareLink(photo.path, photo.name, x, y) },
+              !single && (photo.name === cover
+                ? { label: 'Remove as album cover', icon: icons.image, action: () => chooseCover(null) }
+                : { label: 'Use as album cover', icon: icons.image, action: () => chooseCover(photo.name) }),
+            ].filter(Boolean)
           : null,
         actionsEl: actions(),
         normalActions,

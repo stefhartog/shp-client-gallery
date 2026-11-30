@@ -44,11 +44,21 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   album and photo menus and the folder's top bar. It copies an existing working link, or creates
   one with the same settings as FileBrowser's share form. Without that login FileBrowser refuses
   every admin request, so clients can't use it. No backend, no token in the code.
+- **Album covers** (admin mode): "Use as album cover" on a photo or video in the menu. Stored as a
+  hidden `.cover.json` (`{"cover": "<file name>"}`) in that folder; album tiles use it for
+  everyone, falling back to FileBrowser's first photo (or a subfolder's) when there is none.
+  For a folder that holds only albums: right-click an album → "Use as cover for <folder>" uses
+  that album's picture. The path is stored relative to the folder ("Sub/SHP04821.jpg", or "Sub/"
+  for FileBrowser's preview of that album), so it works in admin mode and in shares alike.
+- **Prepare previews** (admin mode, album menu): goes through the album and all its subfolders and
+  asks FileBrowser for every grid preview (640 px) with a HEAD request, 3 at a time, so FileBrowser
+  makes and caches them before a client opens the link. Progress shows in the toast. Stops if the
+  page is reloaded or closed.
 
 ## Nice to have (later)
 
 - Grouping by subfolder on one page.
-- Per-gallery cover image and intro text, for example from a `gallery.json` in the folder.
+- Per-gallery intro text (could live next to the cover in `.cover.json`).
 
 ## Non-goals
 

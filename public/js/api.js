@@ -73,6 +73,33 @@ export const downloadUrl = (hash, path) => apiUrl('/resources/download', { hash,
 export const zipUrl = (hash, paths) =>
   apiUrl('/resources/download', { hash, file: paths, algo: 'zip' });
 
+// The album cover chosen in admin mode (CONFIG.coverFile in the folder), or null if none.
+export async function getCover(hash, folderPath) {
+  try {
+    const file = await getJson('/resources', { hash, path: folderPath + CONFIG.coverFile, content: 'true' }, hash);
+    return JSON.parse(file.content || '{}').cover || null;
+  } catch {
+    return null; // no cover file (404), or unreadable: use FileBrowser's own cover
+  }
+}
+
+// ---- Admin mode only: album covers ----------------------------------------------------------
+
+async function adminWrite(method, path, body) {
+  const url = apiUrl('/resources', { hash: CONFIG.adminSlug, path, ...(method === 'POST' ? { override: 'true' } : {}) });
+  let res;
+  try {
+    res = await fetch(url, { method, credentials: 'same-origin', body });
+  } catch {
+    throw new ApiError(0, 'Network error');
+  }
+  if (!res.ok && !(method === 'DELETE' && res.status === 404)) throw new ApiError(res.status, res.statusText);
+}
+
+export const setCover = (folderPath, fileName) =>
+  adminWrite('POST', folderPath + CONFIG.coverFile, JSON.stringify({ cover: fileName }));
+export const clearCover = (folderPath) => adminWrite('DELETE', folderPath + CONFIG.coverFile);
+
 // ---- Admin mode only: share links (needs Stef's FileBrowser login) -------------------------
 
 const ADMIN = CONFIG.adminSlug;

@@ -243,6 +243,19 @@ The UI also sends a `sessionId` header (its live-update channel); not needed: th
 `POST` works without it. The `POST` answers with the new share object (`hash`, `path`, settings).
 Not tested yet: whether `expires`/`unit` take e.g. `"30"`/`"days"`.
 
+## Writing a small file (album covers)
+
+| What | Request |
+|---|---|
+| Write / overwrite | `POST /api/resources?source=files&path=<folder>/.cover.json&override=true`, body = file contents |
+| Read with contents | `GET /api/resources?source=files&path=<file>&content=true` → `content` holds the text |
+| Delete | `DELETE /api/resources?source=files&path=<file>` |
+
+**Hidden files in shares** (names starting with a dot), tested 2026-11-30: they are left out of
+the share's folder listing (so also out of FileBrowser's own share page), but
+`GET /public/api/resources?hash=…&path=/.cover.json&content=true` still returns the file with
+its `content`. That's why the album cover lives in a hidden `.cover.json`. Missing file: 404.
+
 ## Single-file shares
 
 A share of one file: `GET /public/api/share/info` says `singleFileShare: true`, and
