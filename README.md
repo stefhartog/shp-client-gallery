@@ -24,6 +24,9 @@ Then open `http://localhost:8080/gallery/<shareHash>`. The dev server serves `pu
 forwards everything else to `https://files.stefhartog.com` (set `SHP_UPSTREAM` to change it), so
 it behaves like the real setup. Standard library only; Python 3.9+.
 
+To try admin mode locally, log in to FileBrowser through the dev server first
+(`http://localhost:8080/login`), then open `http://localhost:8080/gallery/admin`.
+
 ## Deploying
 
 See `docs/DEPLOY.md`: a small `nginx:alpine` container on Unraid serves `public/` (config in
@@ -46,6 +49,8 @@ FileBrowser domain to it. Updating = copy the contents of `public/` to the serve
 | `public/js/gestures.js` | Right-click and long-press detection (iOS has no native long-press event). |
 | `public/js/menu.js` | The small pop-up menu and the short messages (toasts), shared by the grid and the lightbox. |
 | `public/js/help.js` | "How this gallery works" panel, opened from the logo; pictures use the real buttons. |
+| `public/js/admin.js` | Admin mode (`/gallery/admin`): "Share link" for folders and files, on Stef's FileBrowser login. |
+| `public/js/names.js` | Folder names for display: "2025_03_12_Anna_Studio" → "Anna Studio" + "12 March 2025". |
 | `public/js/flags.js` | Photos flagged for editing (kept on the client's device) and the list for "Send to Stef". |
 | `public/js/lightbox.js` | PhotoSwipe viewer with download button and filename; plays videos too. |
 | `public/vendor/photoswipe/` | PhotoSwipe 5.4.4 (local copy, no CDN). |

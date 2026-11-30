@@ -169,3 +169,82 @@ authenticated request, so that's the safe assumption).
 
 `POST /public/api/resources/view-token?viewToken=…&hash=…` and `GET /public/api/resources/view?file=…`
 also appear in FileBrowser's own viewer. The gallery doesn't need them.
+
+---
+
+# Logged-in API (for a possible admin mode)
+
+Mapped 2026-11-30 against v2.1.6-beta, logged in as Stef in a browser. Not used by the gallery yet.
+
+## Login
+
+FileBrowser keeps the login in an **HttpOnly cookie** on `files.stefhartog.com` (`document.cookie`
+and `localStorage` hold no token). The gallery runs on the same origin, so a plain
+`fetch('/api/…')` from the gallery is sent with Stef's login automatically: **no token in
+front-end code**. Without that login every `/api/…` call answers `401`, so clients can never use
+these endpoints. `GET /swagger/doc.json` (the full API description) also needs the login.
+
+## Same requests as the public API, with `source` instead of `hash`
+
+The source name is `files`; paths start at the source root (`/ShpResults/...`).
+
+| What | Request |
+|---|---|
+| Folder listing | `GET /api/resources?source=files&path=/ShpResults/2026_11_28_EventLounge` |
+| Preview (640 / 1024 px) | `GET /api/resources/preview?source=files&path=<file>&size=large\|xlarge` |
+| Download | `GET /api/resources/download?source=files&file=<file>` |
+| Video | `GET /api/media/stream` (parameters not checked yet) |
+
+The listing has the same shape as the public one (`files`, `folders`, `created`, `hasPreview`),
+plus **`isShared`** on each folder and file: whether a share link already exists for it.
+
+## Shares
+
+| What | Request |
+|---|---|
+| Create | `POST /api/share` with a JSON body (below) |
+| Links for one path | `GET /api/share?source=files&path=<path>` → array of shares |
+| All links | `GET /api/share/list` (an admin sees everyone's) |
+| Delete | `DELETE /api/share?hash=<hash>` |
+| Move a link to another path | `PATCH /api/share` with `{hash, path}` |
+
+A share object has `hash`, `path`, `source`, `hasPassword`, `expire` (Unix seconds, `0` = never),
+`downloads`, `shareURL`, `downloadURL` and all the settings below. `shareURL` comes back as
+`http://files.stefhartog.com/public/share/<hash>` (FileBrowser's configured external URL is
+http); the gallery link is `https://files.stefhartog.com/gallery/<hash>`.
+
+### What FileBrowser's own share form sends (Stef's defaults)
+
+Captured from the FileBrowser UI with nothing changed in the form. Sending this body with only
+`path` changed makes a link identical to one made by hand:
+
+```json
+{
+  "path": "/ShpResults/", "source": "files",
+  "expires": "", "unit": "hours", "password": "",
+  "disableAnonymous": false, "disableDownload": false,
+  "allowModify": false, "allowDelete": false, "allowCreate": false, "allowReplacements": false,
+  "maxBandwidth": 0, "downloadsLimit": 0, "quotaLimitBytes": 0, "perUserDownloadLimit": false,
+  "shareTheme": "default", "disableFileViewer": false, "disableThumbnails": false,
+  "showHidden": false, "hideFileExt": "", "allowedUsernames": [], "keepAfterExpiration": false,
+  "hash": "", "themeColor": "", "banner": "", "favicon": "",
+  "title": "SHP - Files", "description": "A share has been sent to you to view or download.",
+  "quickDownload": true, "hideNavButtons": false, "disableShareCard": true,
+  "disableSidebar": false, "enforceDarkLightMode": "default", "viewMode": "gallery",
+  "enableOnlyOffice": false, "shareType": "normal", "disableLoginOption": true,
+  "sidebarLinks": [
+    { "name": "Share QR Code and Info", "category": "shareInfo", "target": "#", "icon": "qr_code" },
+    { "name": "Download", "category": "download", "target": "#", "icon": "download" }
+  ]
+}
+```
+
+The UI also sends a `sessionId` header (its live-update channel); not needed: the gallery's
+`POST` works without it. The `POST` answers with the new share object (`hash`, `path`, settings).
+Not tested yet: whether `expires`/`unit` take e.g. `"30"`/`"days"`.
+
+## Single-file shares
+
+A share of one file: `GET /public/api/share/info` says `singleFileShare: true`, and
+`GET /public/api/resources?hash=…&path=/` returns **the file itself** (not a folder). The file
+lives at path `/`: `preview?path=/` and `download?file=/` work, while `/<file name>` gives a 500.

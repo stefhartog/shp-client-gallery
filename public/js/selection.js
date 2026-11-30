@@ -16,7 +16,7 @@ const MAX_URL_LENGTH = 7000;
  * actionsEl: the top bar's button area; normalActions: the group shown when not selecting
  * onOpen(index): open the lightbox
  */
-export function createSelection({ photos, grid, hash, canDownload, onOpen, actionsEl, normalActions }) {
+export function createSelection({ photos, grid, hash, canDownload, onOpen, actionsEl, normalActions, extraItems = null }) {
   const selected = new Set();
   let selecting = false;
 
@@ -126,6 +126,7 @@ export function createSelection({ photos, grid, hash, canDownload, onOpen, actio
           { label: 'Open', icon: icons.expand, action: () => onOpen(index) },
           { label: flagged ? 'Unflag' : 'Flag for editing', icon: flagged ? icons.flagFilled : icons.flag, action: () => toggleFlag(hash, photo.path) },
           canDownload && { label: 'Download original', icon: icons.download, action: () => startDownload(photo.downloadHref) },
+          ...(extraItems ? extraItems(photo, x, y) : []),
           {
             label: isSelected ? 'Deselect' : 'Select',
             icon: icons.check,

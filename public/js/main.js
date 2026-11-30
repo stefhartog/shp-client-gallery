@@ -1,5 +1,6 @@
 // Entry point: read the URL, load the share, pick the right screen.
-import { getShareInfo, getListing, getPassword, setPassword, clearPassword } from './api.js';
+import { getShareInfo, getListing, getPassword, setPassword, clearPassword, isAdmin } from './api.js';
+import { CONFIG } from './config.js';
 import { parseLocation } from './router.js';
 import { showLoading, showFolder, showPassword, showMessage } from './views.js';
 import { openHelp } from './help.js';
@@ -27,6 +28,8 @@ async function render() {
   if (rendered.hash !== hash || rendered.path !== path) showLoading();
 
   try {
+    // Admin mode has no share: Stef can always download, and there's no password.
+    if (isAdmin(hash)) shareInfoCache.set(hash, { disableDownload: false, hasPassword: false });
     if (!shareInfoCache.has(hash)) shareInfoCache.set(hash, await getShareInfo(hash));
     const info = shareInfoCache.get(hash);
     if (stale()) return;
@@ -35,7 +38,8 @@ async function render() {
     // straight away; otherwise the 401 brings up the password screen (see handleError).
     const listing = await getListing(hash, path);
     if (stale()) return;
-    if (path === '/') rootNames.set(hash, listing.name);
+    if (path === '/') rootNames.set(hash, isAdmin(hash) ? CONFIG.adminRootName : listing.name);
+    if (isAdmin(hash) && path === '/') listing.name = CONFIG.adminRootName;
 
     showFolder({ hash, path, listing, info, rootName: rootNames.get(hash) });
     rendered = { hash, path };
@@ -53,7 +57,15 @@ function unlock(hash, password) {
 }
 
 function handleError(err, hash, path) {
-  if (err.status === 401) {
+  if (isAdmin(hash) && (err.status === 401 || err.status === 403)) {
+    // Admin mode runs on Stef's FileBrowser login; log in there and come back.
+    showMessage({
+      title: 'Log in to FileBrowser',
+      text: 'Admin mode uses your FileBrowser login. Log in there in this browser, then come back to this page.',
+      link: { href: '/login', label: 'Open FileBrowser' },
+      retry: () => render(),
+    });
+  } else if (err.status === 401) {
     // The share needs a password and the one we have is missing or wrong (both look the same).
     const hadPassword = !!getPassword(hash);
     clearPassword(hash);

@@ -1,14 +1,17 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, downloadUrl, zipUrl, streamUrl, getFileInfo, getListing } from './api.js';
+import { previewUrl, downloadUrl, zipUrl, streamUrl, getFileInfo, getListing, isAdmin } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { createSelection } from './selection.js';
 import { isFlagged, flagCount, flagList } from './flags.js';
-import { showToast } from './menu.js';
+import { showToast, openMenu } from './menu.js';
+import { watchMenuGesture } from './gestures.js';
+import { shareLink } from './admin.js';
 import { setHelpContext } from './help.js';
+import { splitFolderName } from './names.js';
 
 const app = () => document.getElementById('app');
 const actions = () => document.getElementById('actions');
@@ -48,6 +51,11 @@ function internalLink(href, attrs, ...children) {
 const sortByName = (a, b) =>
   a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 
+// Photos and videos by the time they were created on the server, when CONFIG.mediaOrder asks
+// for it. Same time, or no time: by name.
+const createdAt = (f) => { const t = Date.parse(f.created); return Number.isNaN(t) ? Infinity : t; };
+const byCreated = (a, b) => (createdAt(a) - createdAt(b)) || sortByName(a, b);
+
 // What the gallery shows: photos with a preview, and videos (which get a still even without one).
 function mediaKind(file) {
   if (file.hidden) return null;
@@ -82,6 +90,13 @@ async function borrowCover(img, hash, folderPath) {
     }
   } catch { /* no cover then */ }
   img.remove();
+}
+
+// The name on an album tile, with the date from the name (if any) as a smaller line above it,
+// so the names line up along the bottom whether a folder has a date or not.
+function albumLabel(name) {
+  const { title, date } = splitFolderName(name);
+  return h('span', { class: 'album-name' }, date ? h('span', { class: 'album-date' }, date) : null, title);
 }
 
 export function showLoading() {
@@ -121,11 +136,17 @@ async function loadDurations(hash, items, grid) {
  */
 export function showFolder({ hash, path, listing, info, rootName }) {
   const canDownload = !info.disableDownload;
+  const admin = isAdmin(hash); // Stef's own view: adds "Share link" (js/admin.js)
+  document.body.classList.toggle('is-admin', admin);
   setHelpContext({ canDownload, inShare: true }); // the help leaves out downloading if it's off
   const folders = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
+  // A share of one file: FileBrowser answers with the file itself, which lives at path "/". Show
+  // it as a folder holding just that file.
+  const single = !!listing.type && listing.type !== 'directory';
+  const files = single ? [listing] : (listing.files || []);
   // "photos" holds videos too: they share the grid, the lightbox and the selection.
-  let photos = (listing.files || []).filter(mediaKind).sort(sortByName).map((file) => {
-    const filePath = path + file.name;
+  let photos = files.filter(mediaKind).sort(CONFIG.mediaOrder === 'name' ? sortByName : byCreated).map((file) => {
+    const filePath = single ? '/' : path + file.name;
     const kind = mediaKind(file);
     return {
       kind,
@@ -141,14 +162,18 @@ export function showFolder({ hash, path, listing, info, rootName }) {
   const photoCount = photos.length - videoCount;
 
   const isRoot = path === '/';
-  const title = listing.name || rootName || 'Gallery';
+  // The folder's real name goes into "Send to Stef" (easy to find on disk); clients see it tidied
+  // up, with the date from the name shown separately (js/names.js).
+  const folderName = listing.name || rootName || 'Gallery';
+  const { title, date } = splitFolderName(folderName);
   setTitle(title);
 
   // Back link to the parent folder.
   let back = null;
   if (!isRoot) {
     const parent = parentPath(path);
-    const parentName = parent === '/' ? (rootName || 'All photos') : parent.split('/').filter(Boolean).pop();
+    const topName = rootName || (admin ? CONFIG.adminRootName : 'All photos');
+    const parentName = splitFolderName(parent === '/' ? topName : parent.split('/').filter(Boolean).pop()).title;
     back = internalLink(folderHref(hash, parent), { class: 'back' },
       h('span', { html: icons.back }), parentName);
   }
@@ -159,7 +184,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
   // The line under the title: "2 albums · 76 photos · ⚑ 3 flagged". The flag part is a button
   // that switches to the flagged-only view.
   function metaLine(view) {
-    const parts = [];
+    const parts = date ? [date] : [];
     // The flag icon sits outside the link, so the underline covers only the words and the text
     // stays on the same line as "707 photos".
     const flagIcon = () => h('span', { class: 'meta-flag-icon', html: icons.flagFilled });
@@ -195,7 +220,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
         `When you’re happy with your selection, send it to ${CONFIG.photographerName}.`,
         elsewhere > 0 ? ` This includes ${elsewhere} flagged in other albums.` : ''),
       h('div', { class: 'send-actions' },
-        h('button', { type: 'button', class: 'button', onclick: () => sendFlags(hash, title) },
+        h('button', { type: 'button', class: 'button', onclick: () => sendFlags(hash, folderName) },
           h('span', { html: icons.send }), `Send ${total} to ${CONFIG.photographerName}`)),
       h('details', { class: 'send-list' },
         h('summary', {}, 'Show file names'),
@@ -206,7 +231,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
     ? h('section', { class: 'albums', 'aria-label': 'Albums' },
         folders.map((folder) => {
           const folderPath = `${path}${folder.name}/`;
-          return internalLink(folderHref(hash, folderPath), { class: 'album' },
+          const album = internalLink(folderHref(hash, folderPath), { class: 'album' },
             h('img', {
               src: previewUrl(hash, folderPath, CONFIG.gridSize),
               alt: '',
@@ -216,9 +241,34 @@ export function showFolder({ hash, path, listing, info, rootName }) {
               // its subfolders instead (or leave the dark tile).
               onerror: (e) => borrowCover(e.target, hash, folderPath),
             }),
-            h('span', { class: 'album-name' }, folder.name));
+            albumLabel(folder.name),
+            admin && folder.isShared ? h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }) : null);
+          if (admin) adminAlbumMenu(album, folderPath, folder.name);
+          return album;
         }))
     : null;
+
+  // Admin: right-click / long-press on an album offers its share link.
+  function adminAlbumMenu(album, folderPath, name) {
+    const press = watchMenuGesture(album, (x, y) => openMenu({
+      title: splitFolderName(name).title,
+      x,
+      y,
+      items: [
+        { label: 'Open', icon: icons.expand, action: () => navigate(folderHref(hash, folderPath)) },
+        { label: 'Share link', icon: icons.link, action: () => shareLink(folderPath, name, x, y).then((s) => s && markShared(album)) },
+      ],
+    }));
+    // The finger lifting after a long-press is not a tap; don't open the album.
+    album.addEventListener('click', (e) => {
+      if (press.wasLongPress()) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+  }
+  function markShared(album) {
+    if (!album.querySelector('.album-shared')) {
+      album.append(h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }));
+    }
+  }
 
   let grid = null;
   let selection = null;
@@ -231,6 +281,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
     photos.forEach((p) => { p.flagged = isFlagged(hash, p.path); });
 
     const hero = h('section', { class: 'hero' },
+      admin ? h('p', { class: 'admin-tag' }, 'Admin') : null,
       back,
       h('h1', { class: 'title' }, title),
       metaLine(view));
@@ -263,7 +314,16 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       normalActions.append(
         h('button', { type: 'button', class: 'button secondary', onclick: () => selection.start() }, 'Select'));
     }
-    if (canDownload && view === 'all' && (photos.length || folders.length)) {
+    if (admin && !isRoot && view === 'all') {
+      const btn = h('button', { type: 'button', class: 'button secondary share-link-button', 'aria-label': 'Share link', title: 'Copy a share link for this folder (makes one if needed)' },
+        h('span', { html: icons.link }), h('span', { class: 'label-long' }, 'Share link'));
+      btn.addEventListener('click', () => {
+        const r = btn.getBoundingClientRect();
+        shareLink(path, folderName, r.left, r.bottom + 6);
+      });
+      normalActions.append(btn);
+    }
+    if (canDownload && view === 'all' && !single && (photos.length || folders.length)) {
       normalActions.append(
         h('a', { class: 'button', href: zipUrl(hash, path), download: true, title: 'Download everything in this folder as a zip file' },
           h('span', { html: icons.download }),
@@ -279,6 +339,10 @@ export function showFolder({ hash, path, listing, info, rootName }) {
         grid: thisGrid,
         hash,
         canDownload,
+        // Admin: "Share link" in the photo menu too.
+        extraItems: admin
+          ? (photo, x, y) => [{ label: 'Share link', icon: icons.link, action: () => shareLink(photo.path, photo.name, x, y) }]
+          : null,
         actionsEl: actions(),
         normalActions,
         onOpen: (index) => openLightbox({ photos: shown, index, grid: thisGrid, hash, canDownload }),
@@ -362,10 +426,11 @@ export function showPassword({ wrong, onSubmit }) {
   input.focus();
 }
 
-export function showMessage({ title, text, retry }) {
+export function showMessage({ title, text, retry, link }) {
   setTitle(title);
   show(h('div', { class: 'message' },
     h('h1', {}, title),
     h('p', {}, text),
-    retry ? h('button', { class: 'button secondary', onclick: retry }, 'Try again') : null));
+    retry ? h('button', { class: 'button secondary', onclick: retry }, 'Try again') : null,
+    link ? h('a', { class: 'button', href: link.href }, link.label) : null));
 }

@@ -1,4 +1,8 @@
-// Thin wrapper around FileBrowser's public share API. Endpoints and behaviour: docs/API.md.
+// Thin wrapper around FileBrowser's API. Endpoints and behaviour: docs/API.md.
+//
+// Every call takes a share hash. The special hash CONFIG.adminSlug ("admin") means Stef's own
+// FileBrowser login instead of a share: the same requests go to /api/... with source=files, and
+// the browser sends his FileBrowser login cookie along. No token is ever stored here.
 import { CONFIG } from './config.js';
 
 export class ApiError extends Error {
@@ -15,24 +19,30 @@ export const getPassword = (hash) => localStorage.getItem(passKey(hash)) || '';
 export const setPassword = (hash, pw) => localStorage.setItem(passKey(hash), pw);
 export const clearPassword = (hash) => localStorage.removeItem(passKey(hash));
 
-// Builds "/public/api/<endpoint>?a=1&b=2". Array values become repeated params (file=…&file=…).
+export const isAdmin = (hash) => hash === CONFIG.adminSlug;
+
+// Builds "/public/api/<endpoint>?hash=…&a=1&b=2" (or "/api/<endpoint>?source=files&…" in admin
+// mode). Array values become repeated params (file=…&file=…).
 function apiUrl(endpoint, params) {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
+  const { hash, ...rest } = params;
+  const admin = isAdmin(hash);
+  const query = new URLSearchParams(admin ? { source: CONFIG.adminSource } : { hash });
+  for (const [key, value] of Object.entries(rest)) {
     for (const v of [].concat(value)) query.append(key, v);
   }
-  return `${CONFIG.apiBase}${endpoint}?${query}`;
+  return `${admin ? CONFIG.adminApiBase : CONFIG.apiBase}${endpoint}?${query}`;
 }
 
-async function getJson(endpoint, params, hash) {
-  const pw = getPassword(hash);
+async function getJson(endpoint, params, hash, init = {}) {
+  const pw = isAdmin(hash) ? '' : getPassword(hash);
   let res;
   try {
     res = await fetch(apiUrl(endpoint, params), {
       credentials: 'same-origin',
+      ...init,
       // The header unlocks password shares. FileBrowser then also sets a cookie, which is what lets
       // plain <img> and <a href> URLs work (they can't send headers).
-      headers: pw ? { 'X-SHARE-PASSWORD': encodeURIComponent(pw) } : {},
+      headers: { ...(pw ? { 'X-SHARE-PASSWORD': encodeURIComponent(pw) } : {}), ...init.headers },
     });
   } catch {
     throw new ApiError(0, 'Network error');
@@ -62,3 +72,21 @@ export const downloadUrl = (hash, path) => apiUrl('/resources/download', { hash,
 // paths: one folder ("/Album/") or a list of files. FileBrowser zips them all into one download.
 export const zipUrl = (hash, paths) =>
   apiUrl('/resources/download', { hash, file: paths, algo: 'zip' });
+
+// ---- Admin mode only: share links (needs Stef's FileBrowser login) -------------------------
+
+const ADMIN = CONFIG.adminSlug;
+
+// Existing share links for a folder or file, newest first.
+export async function getSharesFor(path) {
+  const shares = await getJson('/share', { hash: ADMIN, path }, ADMIN);
+  return (Array.isArray(shares) ? shares : []).reverse();
+}
+
+// A new link with exactly the settings FileBrowser's own share form sends (CONFIG.adminShareDefaults).
+export const createShare = (path) =>
+  getJson('/share', { hash: ADMIN }, ADMIN, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...CONFIG.adminShareDefaults, path, source: CONFIG.adminSource }),
+  });

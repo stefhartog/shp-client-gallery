@@ -36,6 +36,14 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   key). Flags stay on the client's device, per share. A flagged-only view lets them check the
   selection, and "Send to Stef" shares the file names, comma-separated and without extension, for
   pasting into Lightroom's search bar (share sheet on phones, clipboard elsewhere). No backend.
+- **Folder names:** a leading `YYYY_MM_DD_` date is shown as its own line ("12 March 2025"),
+  underscores become spaces. Photos stay in file-name order (`mediaOrder` in config.js).
+- **Single-file shares** open as a gallery of one.
+- **Admin mode** (`/gallery/admin`, Stef only): browses the whole FileBrowser source with Stef's
+  own FileBrowser login (the browser's login cookie, same origin), and adds "Share link" to the
+  album and photo menus and the folder's top bar. It copies an existing working link, or creates
+  one with the same settings as FileBrowser's share form. Without that login FileBrowser refuses
+  every admin request, so clients can't use it. No backend, no token in the code.
 
 ## Nice to have (later)
 

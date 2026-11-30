@@ -42,10 +42,9 @@ export const flagCount = (hash) => load(hash).size;
 // without duplicates, and without the extension unless config says otherwise (the export is
 // .JPG, the original in Lightroom usually a raw file, so "SHP04752.JPG" might not match).
 export function flagList(hash) {
-  const names = [...load(hash)].map((path) => {
-    const name = path.split('/').filter(Boolean).pop();
-    return CONFIG.flagListWithExtension ? name : name.replace(/\.[^.]+$/, '');
-  });
+  // A one-file share keeps its file at "/", which has no name; leave that out.
+  const names = [...load(hash)].map((path) => path.split('/').filter(Boolean).pop()).filter(Boolean)
+    .map((name) => (CONFIG.flagListWithExtension ? name : name.replace(/\.[^.]+$/, '')));
   return [...new Set(names)]
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
     .join(', ');

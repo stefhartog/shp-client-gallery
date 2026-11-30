@@ -23,9 +23,11 @@ PORT = int(os.environ.get("PORT", "8080"))
 PUBLIC = (Path(__file__).resolve().parent.parent / "public").resolve()
 GALLERY_PREFIX = "/gallery/"
 
-# Request headers worth passing on to FileBrowser.
-FORWARD_HEADERS = ("Accept", "Accept-Encoding", "Range", "Cookie", "X-Share-Password",
-                   "If-Modified-Since", "If-None-Match", "Content-Type")
+# Request headers not to pass on to FileBrowser: hop-by-hop ones, and the ones that name
+# localhost (FileBrowser must see its own host). Everything else goes through, so FileBrowser's own
+# pages (login sends the password in a header) work through the proxy too.
+SKIP_REQUEST_HEADERS = {"host", "connection", "keep-alive", "transfer-encoding", "upgrade",
+                        "origin", "referer", "content-length"}
 # Response headers not to copy back (hop-by-hop, or set by us).
 SKIP_RESPONSE_HEADERS = {"connection", "keep-alive", "transfer-encoding", "server", "date"}
 
@@ -43,6 +45,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.proxy()
+
+    do_PUT = do_PATCH = do_DELETE = do_POST
 
     def route(self):
         path = urlsplit(self.path).path
@@ -74,7 +78,7 @@ class Handler(BaseHTTPRequestHandler):
         up = urlsplit(UPSTREAM)
         conn_cls = http.client.HTTPSConnection if up.scheme == "https" else http.client.HTTPConnection
         conn = conn_cls(up.netloc, timeout=120)
-        headers = {k: self.headers[k] for k in FORWARD_HEADERS if self.headers.get(k)}
+        headers = {k: v for k, v in self.headers.items() if k.lower() not in SKIP_REQUEST_HEADERS}
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else None
         try:

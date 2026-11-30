@@ -218,7 +218,7 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 50%, rgb(0 0 0 / 0.7));
+  background: linear-gradient(transparent 45%, rgb(0 0 0 / 0.75));
 }
 .album-name {
   position: absolute;
@@ -229,6 +229,36 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
   font-size: 15px;
   font-weight: 500;
   overflow-wrap: anywhere;
+}
+
+.album-date { display: block; margin-bottom: 2px; color: rgb(255 255 255 / 0.75); font-size: 12px; font-weight: 400; letter-spacing: 0.04em; }
+
+/* Admin mode (js/admin.js): a link mark on albums that already have a share link, and a small
+   "Admin" label above the title so it's never mistaken for a client's view. */
+.album-shared {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  color: var(--text);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
+}
+.album-shared svg { width: 100%; height: 100%; }
+/* Phones: the admin "Share link" button is icon-only, so it fits next to Select and Download all. */
+@media (max-width: 480px) {
+  .share-link-button { width: 40px; padding: 0; justify-content: center; }
+  .share-link-button .label-long { display: none; }
+}
+.share-link-button svg { width: 18px; height: 18px; flex: none; }
+.admin-tag {
+  margin: 0 0 10px;
+  padding-left: var(--title-inset);
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 /* ---- Photo grid (justified rows, built by js/grid.js) ------------------- */

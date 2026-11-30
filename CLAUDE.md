@@ -30,6 +30,9 @@ Read `docs/SPEC.md` before starting work. Check `docs/API.md` before calling any
   `https://files.stefhartog.com/gallery/<shareHash>`, so API calls are same-origin and need no CORS setup.
 - It calls only the **public share API**, the same requests FileBrowser's own share page makes.
   **Never** put a FileBrowser API token or admin credentials in front-end code.
+- Exception by design: **admin mode** (`/gallery/admin`) calls FileBrowser's logged-in `/api/...`,
+  relying only on the login cookie of Stef's own FileBrowser session in that browser. Still no
+  token or password in the code.
 - Passwords, expiry, permissions and zips stay FileBrowser's job. Do not reimplement them.
 
 ## Conventions

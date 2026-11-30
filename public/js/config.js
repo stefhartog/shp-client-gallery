@@ -13,11 +13,44 @@ export const CONFIG = {
 
   brandName: 'Stef Hartog Photography',
 
+  // Order of photos and videos in a folder: 'name' = by file name (= shooting order), 'created' =
+  // when the file landed on the server (copies and uploads can scramble that). Albums always go
+  // by name.
+  mediaOrder: 'name',
+
   // Flagged photos: "Send to Stef" shares file names separated by commas, for Lightroom's search
   // bar. false = "SHP04752", true = "SHP04752.JPG".
   flagListWithExtension: false,
   // Name used on the send button and in the message ("Send to Stef").
   photographerName: 'Stef',
+
+  // ---- Admin mode: /gallery/admin, for Stef only ----------------------------------------------
+  // Browses the whole FileBrowser source with his own FileBrowser login (log in to FileBrowser
+  // first in the same browser) and adds "Share link" to the menus. Nothing secret lives here:
+  // without that login, FileBrowser refuses every admin request.
+  adminSlug: 'admin',          // the part after /gallery/ (share hashes are 22 random characters)
+  adminApiBase: '/api',        // FileBrowser's logged-in API
+  adminSource: 'files',        // FileBrowser source name
+  adminRootName: 'All files',  // title of the top folder
+  // Settings for new share links: what FileBrowser's own share form sends with nothing changed
+  // (captured 2026-11-30, see docs/API.md). Change here to change all new links.
+  adminShareDefaults: {
+    expires: '', unit: 'hours', password: '',
+    disableAnonymous: false, disableDownload: false,
+    allowModify: false, allowDelete: false, allowCreate: false, allowReplacements: false,
+    maxBandwidth: 0, downloadsLimit: 0, quotaLimitBytes: 0, perUserDownloadLimit: false,
+    shareTheme: 'default', disableFileViewer: false, disableThumbnails: false,
+    showHidden: false, hideFileExt: '', allowedUsernames: [], keepAfterExpiration: false,
+    hash: '', themeColor: '', banner: '', favicon: '',
+    title: 'SHP - Files', description: 'A share has been sent to you to view or download.',
+    quickDownload: true, hideNavButtons: false, disableShareCard: true, disableSidebar: false,
+    enforceDarkLightMode: 'default', viewMode: 'gallery', enableOnlyOffice: false,
+    shareType: 'normal', disableLoginOption: true,
+    sidebarLinks: [
+      { name: 'Share QR Code and Info', category: 'shareInfo', target: '#', icon: 'qr_code' },
+      { name: 'Download', category: 'download', target: '#', icon: 'download' },
+    ],
+  },
 };
 
 // "/gallery/" (always with a trailing slash), taken from <base href>.
