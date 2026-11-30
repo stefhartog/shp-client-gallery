@@ -1,0 +1,254 @@
+// Full-screen viewer, built on PhotoSwipe 5 (public/vendor/photoswipe).
+import PhotoSwipe from '../vendor/photoswipe/photoswipe.esm.min.js';
+import { CONFIG } from './config.js';
+import { icons } from './dom.js';
+import { watchMenuGesture } from './gestures.js';
+import { openMenu, closeMenu, startDownload } from './menu.js';
+import { isFlagged, toggleFlag } from './flags.js';
+
+// Right-click / long-press on the photo or video: a menu to flag it or download the original.
+// It also replaces the browser's own "Save image" menu.
+function setUpMenu(pswp, photos, hash, canDownload) {
+  const onMedia = (target) => !!target.closest?.('.pswp__img, .pswp__video video');
+  const press = watchMenuGesture(pswp.element, (x, y) => {
+    const photo = photos[pswp.currIndex];
+    const flagged = isFlagged(hash, photo.path);
+    openMenu({
+      title: photo.name,
+      x,
+      y,
+      items: [
+        { label: flagged ? 'Unflag' : 'Flag for editing', icon: flagged ? icons.flagFilled : icons.flag, action: () => toggleFlag(hash, photo.path) },
+        canDownload && { label: 'Download original', icon: icons.download, action: () => startDownload(photo.downloadHref) },
+      ].filter(Boolean),
+    });
+  }, onMedia);
+
+  // Lifting the finger after a long-press would otherwise count as a tap and toggle the controls.
+  pswp.element.addEventListener('pointerup', (e) => {
+    if (press.wasLongPress()) e.stopPropagation();
+  }, true);
+
+  pswp.on('change', closeMenu);
+  pswp.on('close', closeMenu);
+}
+
+// PhotoSwipe needs each image's size before it loads. The grid has usually measured it already;
+// if not we guess 2:3 portrait, and correct it once the large preview arrives.
+function displaySize(photo) {
+  // Videos are real full-size video, so let them fill the screen; photos stop at the preview size.
+  const longEdge = photo.kind === 'video' ? 1920 : CONFIG.lightboxLongEdge;
+  if (!photo.width) return { width: Math.round(longEdge * 2 / 3), height: longEdge };
+  const scale = longEdge / Math.max(photo.width, photo.height);
+  return { width: Math.round(photo.width * scale), height: Math.round(photo.height * scale) };
+}
+
+// Videos are custom PhotoSwipe slides holding a <video> element. Neighbouring slides are built in
+// advance, so videos only start loading once they become the current slide (saves mobile data).
+function setUpVideo(pswp) {
+  const videoOf = (content) => content.element?.querySelector?.('video');
+
+  pswp.on('contentLoad', (e) => {
+    const { content } = e;
+    if (content.data.type !== 'video') return;
+    e.preventDefault();
+    const photo = content.data.photo;
+
+    const video = document.createElement('video');
+    video.controls = true;
+    video.playsInline = true;            // iPhone: play inside the page, not full-screen
+    video.preload = 'none';
+    video.poster = photo.lightboxSrc;    // FileBrowser's still from the video
+    video.setAttribute('controlslist', 'nodownload'); // our own download button gives the original
+    video.disablePictureInPicture = true;
+    video.src = photo.streamSrc;
+
+    // Let the video's own controls bar take touches: without this, dragging the progress bar
+    // would swipe to the next slide.
+    video.addEventListener('pointerdown', (ev) => {
+      const rect = video.getBoundingClientRect();
+      if (ev.clientY > rect.bottom - 70) ev.stopPropagation();
+    });
+
+    const wrap = document.createElement('div');
+    wrap.className = 'pswp__content pswp__video';
+    wrap.append(video);
+    content.element = wrap;
+
+    // Shape unknown (grid hadn't loaded the still yet): read it from the poster and resize.
+    if (!photo.width) {
+      const probe = new Image();
+      probe.onload = () => {
+        photo.width = probe.naturalWidth;
+        photo.height = probe.naturalHeight;
+        pswp.refreshSlideContent(content.index);
+      };
+      probe.src = photo.gridSrc;
+    }
+  });
+
+  pswp.on('contentActivate', ({ content }) => {
+    const video = videoOf(content);
+    if (!video) return;
+    video.preload = 'auto';
+    // Start playing straight away. Browsers may refuse (e.g. after a swipe rather than a tap);
+    // then the client just presses play.
+    video.play().catch(() => {});
+  });
+
+  pswp.on('contentDeactivate', ({ content }) => videoOf(content)?.pause());
+
+  // Stop downloading when a slide is thrown away.
+  pswp.on('contentDestroy', ({ content }) => {
+    const video = videoOf(content);
+    if (!video) return;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  });
+}
+
+/**
+ * photos: [{ kind, name, gridSrc, lightboxSrc, streamSrc?, downloadHref, width?, height? }]
+ * grid: the element from createGrid (for the open/close zoom animation)
+ */
+export function openLightbox({ photos, index, grid, hash, canDownload }) {
+  const pswp = new PhotoSwipe({
+    dataSource: photos,
+    index,
+    preload: [1, 1], // the spec: next and previous only, to save mobile data
+    bgOpacity: 1,
+    loop: false,
+    showHideAnimationType: 'zoom',
+    // Zoom stops at the preview's real size (1 = 100%); beyond that it would only look blurry.
+    // Clients who want more detail download the original.
+    secondaryZoomLevel: 1,
+    maxZoomLevel: 1,
+    imageClickAction: 'zoom-or-close',
+    tapAction: 'toggle-controls',
+    clickToCloseNonZoomable: false, // clicking a video must play/pause it, not close the viewer
+    zoom: false, // no zoom button; pinch, double-tap and click still zoom (up to 100%)
+    closeTitle: 'Close',
+    // Same ✕ as the gallery's own buttons; styled in gallery.css.
+    closeSVG: icons.close,
+    arrowPrevTitle: 'Previous',
+    arrowNextTitle: 'Next',
+    errorMsg: 'This photo could not be loaded.',
+  });
+
+  // Turn our photo objects into PhotoSwipe slides. Runs each time a slide is built, so it picks up
+  // sizes the grid measured after the lightbox opened.
+  pswp.addFilter('itemData', (_data, i) => {
+    const photo = photos[i];
+    if (photo.kind === 'video') {
+      return { type: 'video', ...displaySize(photo), photo };
+    }
+    return {
+      src: photo.lightboxSrc,
+      msrc: photo.gridSrc, // already-loaded grid preview, shown while the large one loads
+      ...displaySize(photo),
+      alt: '',
+      photo,
+    };
+  });
+  pswp.addFilter('thumbEl', (thumbEl, _data, i) => grid.thumbnailFor(i) || thumbEl);
+
+  setUpVideo(pswp);
+
+  // If we had to guess the size, fix it once the real image is in.
+  pswp.on('loadComplete', ({ content, isError }) => {
+    const img = content.element;
+    if (isError || !img?.naturalWidth) return;
+    const photo = content.data.photo;
+    const wasGuessed = !photo.width;
+    const ratioOff = photo.width &&
+      Math.abs(photo.width / photo.height - img.naturalWidth / img.naturalHeight) > 0.01;
+    if (wasGuessed || ratioOff) {
+      photo.width = img.naturalWidth;
+      photo.height = img.naturalHeight;
+      pswp.refreshSlideContent(content.index);
+    }
+  });
+
+  pswp.on('uiRegister', () => {
+    // Flag for editing: round button between ✕ and Download; filled when flagged.
+    pswp.ui.registerElement({
+      name: 'flag-button',
+      title: 'Flag for editing (F)',
+      ariaLabel: 'Flag for editing',
+      order: 22,
+      isButton: true,
+      html: icons.flag,
+      onInit: (el) => {
+        const refresh = () => {
+          const on = isFlagged(hash, photos[pswp.currIndex].path);
+          el.classList.toggle('is-flagged', on);
+          el.innerHTML = on ? icons.flagFilled : icons.flag;
+          el.setAttribute('aria-pressed', String(on));
+          el.title = on ? 'Flagged for editing. Tap to unflag (F)' : 'Flag for editing (F)';
+        };
+        el.addEventListener('click', () => toggleFlag(hash, photos[pswp.currIndex].path));
+        pswp.on('change', refresh);
+        window.addEventListener('flags:change', refresh);
+        pswp.on('destroy', () => window.removeEventListener('flags:change', refresh));
+      },
+    });
+
+    if (canDownload) {
+      pswp.ui.registerElement({
+        name: 'download-button',
+        title: 'Download original',
+        ariaLabel: 'Download original',
+        order: 25, // after the close button (20), so Download sits far right like in the gallery
+        isButton: true,
+        tagName: 'a',
+        // Styled like the gallery's "Download all" button (see gallery.css).
+        html: `${icons.download}<span>Download</span>`,
+        onInit: (el) => {
+          el.setAttribute('download', '');
+          pswp.on('change', () => {
+            el.href = photos[pswp.currIndex].downloadHref;
+          });
+        },
+      });
+    }
+    // Filename in the top bar, right after the counter ("6 / 441 · SHP04752.JPG"): clients use it
+    // to tell Stef which photos they mean. Not at the bottom, where video controls live.
+    pswp.ui.registerElement({
+      name: 'filename',
+      className: 'pswp__filename',
+      appendTo: 'bar',
+      order: 6, // the counter is 5
+      onInit: (el) => {
+        pswp.on('change', () => { el.textContent = photos[pswp.currIndex].name; });
+      },
+    });
+  });
+
+  // Phone back button / swipe-back should close the lightbox, not leave the folder.
+  history.pushState({ lightbox: true }, '');
+  let closedByHistory = false;
+  const onPopState = () => {
+    closedByHistory = true;
+    pswp.close();
+  };
+  window.addEventListener('popstate', onPopState);
+
+  pswp.on('close', () => {
+    window.removeEventListener('popstate', onPopState);
+    if (!closedByHistory && history.state?.lightbox) history.back();
+    grid.revealPhoto(pswp.currIndex);
+  });
+
+  // Keyboard: F flags / unflags the current photo.
+  pswp.on('keydown', ({ originalEvent: e }) => {
+    if (e.key === 'f' || e.key === 'F') {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      toggleFlag(hash, photos[pswp.currIndex].path);
+    }
+  });
+
+  pswp.init();
+  setUpMenu(pswp, photos, hash, canDownload); // needs pswp.element, which init() creates
+  return pswp;
+}

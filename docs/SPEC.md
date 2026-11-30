@@ -1,0 +1,62 @@
+# Spec: SHP Client Gallery
+
+## Goal
+
+Clients get a link like `https://files.stefhartog.com/gallery/<shareHash>` and see their
+photos in a fast, good-looking, mobile-first gallery. They can swipe through them and download
+originals one at a time or all at once. Stef keeps working the way he does now: export from
+Lightroom into a folder, create a share in FileBrowser, then send the gallery link.
+
+## Must have (v1)
+
+1. **Open a share by hash.** Read the share hash from the URL path. If the share is
+   password-protected, show a branded password screen and pass the password on the way
+   FileBrowser expects (see `docs/API.md`).
+2. **Folder view.** Show subfolders as album tiles (with a cover thumbnail) and photos as a
+   justified or masonry grid. Navigating subfolders updates the URL, so the back button works.
+3. **Sorting by name**, ascending, which is shooting order.
+4. **Lightbox** with PhotoSwipe: swipe on mobile, arrow keys on desktop, pinch to zoom.
+   - Grid uses **small previews**. Lightbox uses **large previews**. Originals load only on download.
+   - Preload the next and previous image.
+5. **Downloads**
+   - Per photo: a download button in the lightbox that saves the **original** file.
+   - Whole folder: a prominent "Download all" button that uses FileBrowser's zip download.
+   - Respect the share's download permission: hide the buttons if downloads are disabled.
+6. **Soft save protection.** Block the right-click menu and the long-press save callout on
+   previews (`contextmenu` handler plus `-webkit-touch-callout: none`), so clients use the
+   download button and get the original. This is a nudge, not real protection.
+7. **Branding.** SH monogram, dark theme, a clean typeface, the client folder name as the title.
+8. **States.** Loading skeletons, an empty folder message, and clear messages for an expired or
+   invalid share and a wrong password.
+
+## Added after v1
+
+- **Video:** stills in the grid with play badge and duration; playback in the lightbox.
+- **Flag for editing:** clients flag photos (grid selection, menu, or the lightbox flag button / F
+  key). Flags stay on the client's device, per share. A flagged-only view lets them check the
+  selection, and "Send to Stef" shares the file names, comma-separated and without extension, for
+  pasting into Lightroom's search bar (share sheet on phones, clipboard elsewhere). No backend.
+
+## Nice to have (later)
+
+- Grouping by subfolder on one page.
+- Per-gallery cover image and intro text, for example from a `gallery.json` in the folder.
+
+## Non-goals
+
+- Uploading, editing or deleting files.
+- User accounts, or any auth beyond FileBrowser's share password.
+- Replacing FileBrowser's admin interface.
+
+## Deployment
+
+- `public/` is served by the reverse proxy at `/gallery/` on the FileBrowser domain, with a
+  fallback to `index.html` for any `/gallery/*` path.
+- Add an example config for that proxy to `docs/DEPLOY.md` once the proxy type is known
+  (ask Stef: Nginx Proxy Manager, SWAG, Caddy, Traefik?).
+
+## Acceptance check
+
+On a phone over mobile data, a 100-photo share opens with a visible grid within about 2 s.
+Swiping is smooth, a single original downloads, "Download all" produces a working zip, and a
+password-protected share works end to end.

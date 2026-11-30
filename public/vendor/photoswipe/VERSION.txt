@@ -1,0 +1,1 @@
+PhotoSwipe 5.4.4 from registry.npmjs.org (sha512 verified 2026-11-30)

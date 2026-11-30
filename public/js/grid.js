@@ -1,0 +1,266 @@
+// Justified photo grid: rows of equal height that fill the width, every photo uncropped, read left
+// to right in shooting order (like Google Photos or Flickr).
+//
+// A row can only be laid out once the shape of each photo in it is known, and FileBrowser's
+// listing has no sizes. So previews load in order, a few at a time, and rows are placed from the
+// top down as soon as they are complete. Placed rows never move (until the window is resized).
+// Below them a placeholder shows that more is coming; scrolling near it loads the next batch.
+//
+// Server warm-up: once the first screenfuls are in, the rest of the folder's grid previews are
+// requested with HEAD. FileBrowser then generates and caches them (its first request for a
+// preview is the slow one), but sends no image, so it costs the client almost no data. When the
+// client scrolls down, the real requests come straight from FileBrowser's cache.
+
+import { watchMenuGesture } from './gestures.js';
+
+const GAP = () => (window.innerWidth < 700 ? 4 : 8);
+const TARGET_ROW_HEIGHT = () => (window.innerWidth < 600 ? 170 : window.innerWidth < 1200 ? 240 : 280);
+const PARALLEL_LOADS = 6;
+const BATCH = 24;               // how many more previews to fetch each time the end comes near
+const FALLBACK_RATIO = 2 / 3;   // used if a preview fails to load
+const PARALLEL_WARMUPS = 2;     // gentle on the server; these run in the background
+
+function formatDuration(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = Math.round(seconds % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/**
+ * items: [{ name, gridSrc, kind: 'photo'|'video', flagged?, width?, height?, duration? }]
+ *        width/height are filled in here once the preview has loaded (the lightbox uses them).
+ * handlers.onClick(index)          a normal tap / click
+ * handlers.onMenu(index, x, y)     right-click or long-press
+ */
+export function createGrid(items, handlers) {
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  const rowsEl = document.createElement('div');
+  rowsEl.className = 'grid-rows';
+  const more = document.createElement('div');
+  more.className = 'grid-more';
+  more.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+  grid.append(rowsEl, more);
+
+  const ratios = new Array(items.length).fill(null); // width / height, once known
+  let placed = 0;    // items [0, placed) are in rows
+  let wanted = BATCH; // previews we are allowed to start loading
+  let next = 0;      // next preview to start loading
+  let active = 0;    // previews loading right now
+  let width = 0;     // grid width the current rows were laid out for
+
+  // ---- Tiles (created up front; attached to a row when it is placed) -------------------
+
+  const tiles = items.map((item, index) => {
+    const tile = document.createElement('a');
+    tile.className = item.kind === 'video' ? 'tile video' : 'tile';
+    tile.href = item.gridSrc; // a real link for keyboard users; the click is intercepted
+    tile.setAttribute('aria-label', `${item.kind === 'video' ? 'Video' : 'Photo'} ${index + 1}: ${item.name}`);
+
+    const img = new Image();
+    img.alt = '';
+    img.draggable = false;
+    img.decoding = 'async';
+    tile.append(img);
+
+    if (item.kind === 'video') {
+      const badge = document.createElement('span');
+      badge.className = 'video-badge';
+      badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span class="duration"></span>';
+      tile.append(badge);
+    }
+
+    const check = document.createElement('span');
+    check.className = 'check';
+    check.setAttribute('aria-hidden', 'true');
+
+    // Shown when the client has flagged this item for editing (see flags.js).
+    const flag = document.createElement('span');
+    flag.className = 'flag-badge';
+    flag.setAttribute('aria-hidden', 'true');
+    flag.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 21V4m0 0h11l-2 4 2 4H5z"/></svg>';
+
+    tile.append(check, flag);
+    if (item.flagged) tile.classList.add('flagged');
+
+    const press = watchMenuGesture(tile, (x, y) => handlers.onMenu(index, x, y));
+    tile.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (press.wasLongPress()) return; // the finger lifting after a long-press is not a tap
+      handlers.onClick(index);
+    });
+    return tile;
+  });
+
+  // ---- Loading previews in order --------------------------------------------------------
+
+  function pump() {
+    if (next >= wanted && active === 0 && moreIsNear()) wanted = next + BATCH;
+    while (active < PARALLEL_LOADS && next < items.length && next < wanted) {
+      const index = next++;
+      const item = items[index];
+      const img = tiles[index].querySelector('img');
+      active++;
+      const done = (ok) => {
+        active--;
+        if (ok) {
+          item.width = img.naturalWidth;
+          item.height = img.naturalHeight;
+          ratios[index] = img.naturalWidth / img.naturalHeight;
+          img.classList.add('loaded');
+        } else {
+          ratios[index] = FALLBACK_RATIO;
+          tiles[index].classList.add('broken');
+        }
+        placeRows();
+        pump();
+      };
+      img.onload = () => done(true);
+      img.onerror = () => done(false);
+      if (index < 8) img.fetchPriority = 'high';
+      img.src = item.gridSrc;
+    }
+    // The visible part is done: use the quiet time to warm the server cache for the rest.
+    if (active === 0 && next >= wanted) startWarmup();
+  }
+
+  // ---- Server warm-up (see the top of this file) ----------------------------------------
+
+  let warmNext = 0;
+  let warming = 0;
+  let stopped = false;
+
+  function startWarmup() {
+    while (!stopped && warming < PARALLEL_WARMUPS) {
+      // Skip what the grid has already requested for real.
+      warmNext = Math.max(warmNext, next);
+      if (warmNext >= items.length) return;
+      const index = warmNext++;
+      warming++;
+      fetch(items[index].gridSrc, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store' })
+        .catch(() => {}) // a failed warm-up is harmless: the real request will just be slower
+        .finally(() => {
+          warming--;
+          startWarmup();
+        });
+    }
+  }
+
+  // ---- Row layout -----------------------------------------------------------------------
+
+  function makeRow(start, end, height) {
+    const row = document.createElement('div');
+    row.className = 'grid-row';
+    row.style.height = `${height}px`;
+    row.style.gap = `${GAP()}px`;
+    for (let i = start; i < end; i++) {
+      tiles[i].style.width = `${(ratios[i] * height).toFixed(2)}px`;
+      row.append(tiles[i]);
+    }
+    return row;
+  }
+
+  // Places as many complete rows as the known ratios allow, starting at `placed`.
+  function placeRows() {
+    const gap = GAP();
+    const target = TARGET_ROW_HEIGHT();
+    const avail = rowsEl.clientWidth || grid.clientWidth;
+    if (!avail) return;
+    width = avail;
+
+    let start = placed;
+    let sum = 0;
+    let prevHeight = Infinity; // row height without the item being added
+    for (let i = placed; i < items.length; i++) {
+      if (ratios[i] === null) break; // wait for this preview
+      sum += ratios[i];
+      const count = i - start + 1;
+      const height = (avail - gap * (count - 1)) / sum;
+      if (height <= target) {
+        // Adding this item pushed the row below the target height. End the row either with it
+        // or just before it, whichever lands closer to the target.
+        const endBefore = count > 1 && prevHeight - target < target - height;
+        const end = endBefore ? i : i + 1;
+        rowsEl.append(makeRow(start, end, endBefore ? prevHeight : height));
+        placed = end;
+        start = placed;
+        sum = 0;
+        prevHeight = Infinity;
+        if (endBefore) i--; // this item starts the next row
+        continue;
+      }
+      prevHeight = height;
+    }
+    // Last, unfinished row: once everything is known, show it at normal height, not stretched.
+    if (placed < items.length && start < items.length && ratios.slice(start).every((r) => r !== null)) {
+      rowsEl.append(makeRow(start, items.length, target));
+      placed = items.length;
+    }
+    if (placed >= items.length) {
+      more.remove();
+      observer.disconnect();
+    }
+  }
+
+  // Lay everything out again for a new width (rotation, window resize).
+  function relayout() {
+    const avail = rowsEl.clientWidth || grid.clientWidth;
+    if (!avail || Math.abs(avail - width) < 1) return;
+    rowsEl.replaceChildren();
+    placed = 0;
+    placeRows();
+  }
+
+  // Load the next batch while the placeholder at the bottom is within ~1.5 screens below the
+  // viewport. The observer wakes us up when scrolling brings it near; pump() then measures its
+  // position itself, because after a batch the rows have grown and the observer's answer is stale.
+  const moreIsNear = () =>
+    more.isConnected && more.getBoundingClientRect().top < window.innerHeight * 2.5;
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.at(-1).isIntersecting) pump();
+  }, { rootMargin: '150% 0px' });
+
+  const resizeObserver = new ResizeObserver(() => relayout());
+
+  // Start once the grid is in the page, so its width is known.
+  requestAnimationFrame(() => {
+    observer.observe(more);
+    resizeObserver.observe(rowsEl);
+    pump();
+  });
+
+  // ---- Interface used by the folder view, lightbox and selection ------------------------
+
+  grid.destroy = () => {
+    stopped = true; // stop warming up when the client leaves this folder
+    observer.disconnect();
+    resizeObserver.disconnect();
+  };
+  // Scroll the grid to an item (when the lightbox closes on another one). If the lightbox went
+  // past what is laid out, make sure those previews load.
+  grid.revealPhoto = (index) => {
+    if (index >= placed) {
+      wanted = Math.max(wanted, index + BATCH);
+      pump();
+      more.scrollIntoView({ block: 'end' });
+    } else {
+      tiles[index].scrollIntoView({ block: 'nearest' });
+    }
+  };
+  grid.thumbnailFor = (index) => (index < placed ? tiles[index].querySelector('img') : undefined);
+  grid.setDuration = (index, seconds) => {
+    const el = tiles[index]?.querySelector('.duration');
+    if (el && seconds) el.textContent = formatDuration(seconds);
+  };
+  grid.setFlagged = (index, on) => tiles[index]?.classList.toggle('flagged', on);
+  grid.setSelected = (index, on) => {
+    tiles[index]?.classList.toggle('selected', on);
+    tiles[index]?.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  grid.setSelecting = (on) => {
+    grid.classList.toggle('selecting', on);
+    if (!on) tiles.forEach((t) => t.removeAttribute('aria-pressed'));
+  };
+
+  return grid;
+}

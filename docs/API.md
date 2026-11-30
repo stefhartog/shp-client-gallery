@@ -1,0 +1,171 @@
+# FileBrowser Quantum public share API
+
+Recorded from the live server (v2.1.6-beta) on 2026-11-30, using the test share `TestGallery`
+(84 JPEGs, no subfolders, no password). Sources: the browser's network log on
+`/public/share/<hash>`, `curl` against the endpoints, and FileBrowser's own front-end bundle
+(`/public/static/assets/store-*.js`). `/swagger` needs an admin login, so it was not used.
+
+All paths are same-origin and start with `/public/api/`. Every call takes `hash=<shareHash>`.
+`path` / `file` values are relative to the share root, start with `/`, and are URL-encoded.
+
+## Status
+
+| Item | Status |
+|---|---|
+| Share info, listing, previews, original download, zip | ✅ verified |
+| Error for an unknown hash | ✅ verified (404) |
+| Subfolder listing, folder covers, subfolder zip | ✅ verified |
+| Expired share | ✅ verified (same 404 as an unknown hash) |
+| Downloads disabled | ✅ verified (`disableDownload: true`, downloads 403) |
+| Password: detection, missing/wrong password | ✅ verified (`hasPassword: true`, 401) |
+| Password: images and downloads after unlocking | ✅ verified (HttpOnly cookie, see "Password flow") |
+| Video: stills, playback, duration | ✅ verified (share `2026_10_25_Fruz_Bali`, H.264 MP4s), see "Video" |
+| Video on a downloads-disabled share | ❓ not tested |
+
+## Endpoints
+
+| Purpose | Method + path | Params | Response notes |
+|---|---|---|---|
+| Share info | `GET /public/api/share/info` | `hash` | JSON: title, description, theme, `viewMode`, `shareType`. Works **without** a password. Optional flags, present only when true: `hasPassword`, `disableDownload`. **Expired and unknown** shares both give 404 `{"status":404,"message":"share hash not found"}`, so they can't be told apart. |
+| Password | header on every request | `X-SHARE-PASSWORD: encodeURIComponent(pw)` | FileBrowser stores it in `localStorage["sharepass:<hash>"]` and adds the header to each `fetch`. Missing **and** wrong passwords both give 401 `{"status":401,"message":"could not authenticate share request"}`. So: no password sent yet → show the password screen; password sent → "wrong password". Previews and downloads also give 401 without it. |
+| Listing | `GET /public/api/resources` | `path`, `hash` | JSON directory object, see below. Unknown path → 404. |
+| Preview | `GET /public/api/resources/preview` | `path`, `hash`, `size`, optional `inline=true`, optional `viewToken` | JPEG. `Cache-Control: private`, `Last-Modified`. Sizes below. |
+| Original download | `GET /public/api/resources/download` | `file`, `hash` | Original bytes, `Content-Disposition: attachment; filename="…"`. A plain `<a href>` works. **403** when the share has `disableDownload`. For video, `inline=true` gives 403 `"use /media/stream for audio and video"`; without `inline` the download works. |
+| Video stream | `GET /public/api/media/stream` | `file`, `hash`, `viewToken` (from the listing; **required**) | `video/mp4`, `Accept-Ranges: bytes`, 206 for ranges, so `<video src>` can seek. Missing or wrong `viewToken` → 403. |
+| File info + metadata | `GET /public/api/resources` | `path` (a file), `hash`, `metadata=true` | For video: `"metadata": {"duration": 38, "videoCodec": "h264", "audioCodec": "aac", "container": "mov,mp4,…"}` (duration in seconds). Only on single-file requests: the folder listing ignores `metadata=true`. |
+| Zip download | `GET /public/api/resources/download` | `file` (repeatable), `hash`, `algo=zip` (or `tar.gz`) | `file=/` zips the whole share as `<FolderName>.zip`. Several `file=` params zip a selection. Has `Content-Length`, supports `Range`, and returns `X-Archive-Token`. A plain `<a href>` works. |
+
+### Preview sizes (measured on a 2:3 portrait JPEG)
+
+| `size` | Long edge | Bytes | Use |
+|---|---|---|---|
+| `small` (default; also any unknown value, e.g. `medium`) | 160 px | ~5 KB | too small for a sharp grid on a phone |
+| `large` | 640 px | ~38 KB | **grid** |
+| `xlarge` | 1024 px | ~83 KB | **lightbox** |
+| `original` | full | ~2.6 MB | don't use; this is the original file |
+
+**`HEAD` warms the cache.** A `HEAD` request on a preview URL makes FileBrowser generate and cache
+it, but returns no image. Measured on uncached `xlarge` previews: HEAD ~0.65 s (generating), then
+GET 17 ms (cached). The grid uses this to pre-generate the whole folder's `large` previews in the
+background (`public/js/grid.js`).
+
+All responses came back in ~15 ms once cached. The first request for an uncached image is slower
+while FileBrowser generates it.
+
+**Width and height are not in the listing.** PhotoSwipe needs them, so the gallery reads them from
+the loaded grid image (`naturalWidth` / `naturalHeight`) and scales them up.
+
+## Example responses
+
+`GET /public/api/share/info?hash=…`
+
+```json
+{
+  "shareTheme": "default",
+  "title": "SHP - Files",
+  "description": "A share has been sent to you to view or download.",
+  "quickDownload": true,
+  "disableSidebar": false,
+  "shareURL": "http://files.stefhartog.com/public/share/<hash>",
+  "disableShareCard": true,
+  "enforceDarkLightMode": "default",
+  "viewMode": "gallery",
+  "shareType": "normal",
+  "sidebarLinks": [ … ],
+  "disableLoginOption": true
+}
+```
+
+`GET /public/api/resources?path=%2F&hash=…` (trimmed)
+
+```json
+{
+  "name": "TestGallery",
+  "size": 199954432,
+  "created": "2026-11-30T15:18:01.565016101+01:00",
+  "modified": "2026-11-30T15:18:45.284409937+01:00",
+  "type": "directory",
+  "hidden": false,
+  "hasPreview": true,
+  "path": "/",
+  "source": "<hash>",
+  "hash": "<hash>",
+  "files": [
+    {
+      "name": "SHP04752.JPG",
+      "size": 2584576,
+      "created": "2026-11-30T15:18:06.832184033+01:00",
+      "modified": "2026-11-30T15:18:06.842184352+01:00",
+      "type": "image/jpeg",
+      "hidden": false,
+      "hasPreview": true,
+      "viewToken": "<token>"
+    }
+  ]
+}
+```
+
+Notes:
+- `name` of the root listing is the client folder name, so it is the gallery title.
+- `type` is a MIME type for files and `"directory"` for folders.
+- Subfolders come in a separate **`folders`** array. The key is absent when there are none.
+  Folder items look like files but with `"type": "directory"` and no `viewToken`.
+- A subfolder is listed with `path=/TestFolder1/` (with or without the trailing slash). Its
+  response has `"path": "/TestFolder1/"` and `name` = the folder name.
+- **Folder cover:** `preview?path=/TestFolder1/&size=large` returns a JPEG (FileBrowser picks the
+  image), so album tiles need no extra logic.
+- **Subfolder zip:** `download?file=/TestFolder1/&algo=zip` gives `TestFolder1.zip`.
+- `viewToken` is the same for every file in a listing (it differs per share). FileBrowser adds it to
+  preview URLs, probably so `<img>` tags work on password shares, where they can't send the header.
+
+## Video
+
+- **Listing:** videos are normal files with `type: "video/mp4"` and `hasPreview: true`. No size,
+  duration or ratio in the listing.
+- **Stills:** `preview?path=<video>&size=large|xlarge` returns a JPEG frame at the video's own aspect
+  ratio (e.g. 360×640 for a 9:16 phone video), so ffmpeg is available in the container. FileBrowser's
+  own page also passes `atPercentage=25` to pick the frame; the gallery uses the default.
+- **Playback:** `media/stream` with the listing's `viewToken` (see table). Not tested: how long a
+  `viewToken` stays valid. The gallery gets a fresh one with each folder load.
+- **Fast start:** MP4s with the `moov` index at the front (`Fruz_door.mp4`) start fastest. Files with
+  it at the end (`shp_6774.mp4`: `ftyp, free, mdat, …moov`) still play, because the browser fetches
+  the end with a range request first, but they start a little slower. "Fast start" / "web optimised"
+  on export fixes that.
+- **Downloading** a video uses the normal `download` URL (without `inline`).
+
+## No image sizes anywhere
+
+Neither the folder listing nor `metadata=true` gives image width/height. The grid reads each
+photo's shape from its `large` preview as it loads (see `public/js/grid.js`).
+
+## ⚠️ Gotcha: `size=original` ignores `disableDownload`
+
+On a share with downloads disabled, `preview?size=original` still returns the full original file
+(200, 2.6 MB), while `download` correctly returns 403. The gallery must never request
+`size=original`. This is a FileBrowser issue, not something the gallery can fix. It may be worth
+reporting upstream.
+
+## Password flow
+
+Verified on a password share, in a browser unlocked through FileBrowser's own share page:
+
+1. `share/info` (no password needed) returns `"hasPassword": true`.
+2. Send the password once as the `X-SHARE-PASSWORD` header (URL-encoded) on the listing request.
+   A 401 means it was wrong.
+3. Once a correct password has been sent, FileBrowser sets an **HttpOnly cookie** (invisible to
+   `document.cookie`). With that cookie, every request for the share works **without** the header:
+   the listing, `<img src>` previews, `<a href>` downloads and the zip.
+4. Without the cookie (e.g. `fetch(..., {credentials: 'omit'})` or curl) the same URLs give 401.
+   `viewToken` alone does **not** unlock anything.
+
+How the gallery uses this:
+- Keep the password in `localStorage["sharepass:<hash>"]`, the same key FileBrowser uses, and send the
+  header on every `fetch` (the cookie may expire; the header is the reliable path).
+- `<img>` and download links rely on the cookie, which the listing request has just set.
+- If a later request returns 401, drop the stored password and show the password screen again.
+
+Not tested: how long the cookie lasts, and exactly which request sets it (the listing is the first
+authenticated request, so that's the safe assumption).
+
+`POST /public/api/resources/view-token?viewToken=…&hash=…` and `GET /public/api/resources/view?file=…`
+also appear in FileBrowser's own viewer. The gallery doesn't need them.

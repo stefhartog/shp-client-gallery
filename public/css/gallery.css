@@ -1,0 +1,583 @@
+/* ---------------------------------------------------------------------------
+   Branding: change colours, fonts and spacing here.
+   --------------------------------------------------------------------------- */
+:root {
+  --bg: #0d0d0d;
+  --surface: #181818;
+  --surface-hover: #222;
+  --text: #ecebe8;
+  --muted: #8b8985;
+  --accent: #e6dfd2;          /* warm off-white for buttons and the logo */
+  --accent-text: #111;
+  --danger: #e08a7a;
+  --flag: #8f8d88;            /* flagged-for-editing badge and buttons: neutral grey, not a "red flag" */
+
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-title: var(--font);
+
+  --gap: 6px;                 /* space between photos */
+  --page-pad: 14px;
+  --radius: 3px;
+  --max-width: 1600px;
+}
+
+@media (min-width: 700px) {
+  :root { --gap: 10px; --page-pad: 32px; }
+}
+
+/* --------------------------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+main { flex: 1; width: 100%; max-width: var(--max-width); margin: 0 auto; padding: 0 var(--page-pad); }
+
+a { color: inherit; }
+
+button, .button { font: inherit; }
+
+/* ---- Top bar ------------------------------------------------------------- */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px var(--page-pad);
+  padding-top: max(12px, env(safe-area-inset-top));
+  background: rgb(13 13 13 / 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* The logo SVG uses currentColor, which <img> can't pass on, so it is drawn as a mask in the
+   accent colour. It is round, so the box is square and as tall as the buttons beside it. */
+.brand {
+  display: block;
+  flex: none;
+  height: 40px;
+  aspect-ratio: 1;
+  background: var(--accent);
+  -webkit-mask: url(../assets/aperture-portrait-logo.svg) no-repeat center / contain;
+          mask: url(../assets/aperture-portrait-logo.svg) no-repeat center / contain;
+}
+
+.topbar-actions { display: flex; gap: 8px; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.button:hover { filter: brightness(1.08); }
+.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.button svg { width: 18px; height: 18px; flex: none; }
+/* Icons are wrapped in a <span>; make that span a flex box so the icon centres on the text
+   instead of sitting on the text baseline (which put it ~2px too high). */
+.button > span:has(> svg), .back > span:has(> svg) { display: flex; }
+.button .size { font-weight: 400; opacity: 0.65; }
+.button.secondary { background: var(--surface); color: var(--text); }
+
+/* ---- Folder heading ----------------------------------------------------- */
+
+.hero { padding: 28px 0 22px; }
+@media (min-width: 700px) { .hero { padding: 56px 0 36px; } }
+
+/* The big, thin title letters start ~6% of the font size in from their box (built into the font),
+   so the back link and the count below are nudged by the same amount to line up with them. */
+.hero {
+  --title-size: clamp(28px, 7vw, 52px);
+  --title-inset: calc(var(--title-size) * 0.06);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+  /* The arrow icon has ~5.3px of empty space on its left; take that off too. */
+  margin-left: calc(var(--title-inset) - 5.3px);
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+.back:hover { color: var(--text); }
+
+.title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--title-size);
+  font-weight: 300;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.meta { margin: 10px 0 0; padding-left: var(--title-inset); color: var(--muted); font-size: 14px; letter-spacing: 0.04em; }
+
+/* "⚑ 3 flagged" and "Show all" in the line under the title. */
+.meta-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.3);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.meta-link:hover { text-decoration-color: currentColor; }
+/* Plain inline text (no flex box), so it shares the baseline with the rest of the line. */
+.meta-link { display: inline; line-height: inherit; vertical-align: baseline; }
+.meta-flag-icon { color: var(--flag); margin-right: 5px; }
+.meta-flag-icon svg { display: inline-block; width: 13px; height: 13px; vertical-align: -1px; }
+
+/* Flagged-only view: send the list to Stef. */
+.send-panel {
+  max-width: 560px;
+  margin: 0 0 28px;
+  padding-left: var(--title-inset);
+  color: var(--muted);
+  font-size: 14px;
+}
+.send-panel p { margin: 0 0 14px; }
+.send-actions { margin-bottom: 12px; }
+.send-list summary { cursor: pointer; color: var(--muted); }
+.send-list summary:hover { color: var(--text); }
+.send-list p {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  user-select: all; /* one tap selects the whole list for copying */
+  overflow-wrap: anywhere;
+}
+
+/* ---- Albums (subfolders) ------------------------------------------------ */
+
+.albums {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--gap);
+  margin-bottom: 28px;
+}
+@media (min-width: 700px)  { .albums { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1100px) { .albums { grid-template-columns: repeat(4, 1fr); } }
+
+.album {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-decoration: none;
+}
+.album img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s ease; }
+.album:hover img { transform: scale(1.03); }
+.album::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 50%, rgb(0 0 0 / 0.7));
+}
+.album-name {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Photo grid (justified rows, built by js/grid.js) ------------------- */
+/* Row heights and tile widths are set by grid.js; the gap between rows matches the gap
+   between tiles, which grid.js also sets (4px on phones, 8px wider). */
+
+.grid-rows { display: flex; flex-direction: column; gap: 4px; }
+@media (min-width: 700px) { .grid-rows { gap: 8px; } }
+
+.grid-row { display: flex; overflow: hidden; }
+
+.tile {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: zoom-in;
+}
+.tile img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s ease, transform 0.15s ease; }
+.tile img.loaded { opacity: 1; animation: fade-in 0.3s ease; }
+.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes fade-in { from { opacity: 0; } }
+
+.skeleton-row { gap: 4px; }
+@media (min-width: 700px) { .skeleton-row { gap: 8px; } }
+
+/* Placeholder under the placed rows while more previews load. */
+.grid-more { display: flex; gap: 4px; height: 170px; margin-top: 4px; }
+.grid-more .skeleton { flex: 1; }
+@media (min-width: 700px) { .grid-more { gap: 8px; height: 240px; margin-top: 8px; } }
+
+/* Videos: play badge with duration, bottom left. */
+.video-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.video-badge svg { width: 16px; height: 16px; }
+.video-badge .duration:empty { display: none; }
+.video-badge:has(.duration:empty) { padding-right: 5px; }
+
+/* ---- Selection: checkmarks on tiles ------------------------------------- */
+
+.check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgb(255 255 255 / 0.85);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.25);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.grid.selecting .check { opacity: 1; }
+.grid.selecting .tile { cursor: pointer; }
+.tile.selected .check {
+  border-color: var(--accent);
+  background: var(--accent) no-repeat center / 16px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+.tile.selected img { transform: scale(0.94); border-radius: var(--radius); }
+
+/* Flagged for editing: small flag, top left (the selection check is top right). */
+.flag-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--flag);
+  color: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.flag-badge svg { width: 14px; height: 14px; }
+.tile.flagged .flag-badge { display: flex; }
+
+/* ---- Right-click / long-press menu --------------------------------------- */
+
+.menu {
+  position: fixed;
+  z-index: 200000;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid #2a2a2a;
+  border-radius: 12px;
+  background: rgb(28 28 28 / 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  animation: pop 0.12s ease-out;
+}
+.menu-title {
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid #2a2a2a;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;   /* comfortable finger target */
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.menu button:hover, .menu button:focus-visible { background: var(--surface-hover); outline: none; }
+.menu svg { width: 18px; height: 18px; color: var(--muted); }
+
+@keyframes pop { from { opacity: 0; transform: scale(0.96); } }
+
+/* ---- Selecting: the top bar's buttons become "✕ · N selected · Download" -- */
+
+.actions-group { display: flex; align-items: center; gap: 8px; }
+.actions-group[hidden] { display: none; }
+.sel-count { font-size: 14px; white-space: nowrap; }
+/* Phones: "✕ · 3 selected · Flag · Download" doesn't fit next to the logo, so while selecting
+   the logo steps aside. */
+@media (max-width: 480px) {
+  body.is-selecting .brand { display: none; }
+  body.is-selecting .topbar { justify-content: flex-end; }
+}
+.button:disabled { opacity: 0.4; cursor: default; filter: none; }
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.icon-button:hover { background: var(--surface-hover); }
+.icon-button svg { width: 18px; height: 18px; }
+
+/* Short message just under the top bar. */
+/* A short, quiet message under the top bar: faded text, nothing that looks tappable. The dark
+   backing only keeps it readable when it floats over photos. */
+.toast {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgb(13 13 13 / 0.8);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+  animation: toast-in 0.15s ease-out;
+}
+.toast[hidden] { display: none; }
+/* Keeps the translateX(-50%) centring while it slides in. */
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
+
+/* ---- Soft save protection: no long-press "Save image" callout, no drag --- */
+
+.tile img, .album img, .pswp img, .pswp video {
+  display: block;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* ---- Loading skeletons --------------------------------------------------- */
+
+.skeleton {
+  background: linear-gradient(100deg, var(--surface) 40%, #222 50%, var(--surface) 60%);
+  background-size: 300% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: var(--radius);
+}
+.skeleton-title { width: min(60%, 360px); height: 40px; }
+.skeleton-meta { width: 120px; height: 14px; margin-top: 14px; }
+
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+  .tile img, .album img { transition: none; animation: none; }
+}
+
+/* ---- Messages: password, empty, expired, errors -------------------------- */
+
+.message {
+  max-width: 420px;
+  margin: 12vh auto;
+  padding: 0 8px;
+  text-align: center;
+}
+.message h1 { margin: 0 0 8px; font-size: 24px; font-weight: 400; }
+.message p { margin: 0 0 20px; color: var(--muted); }
+
+.password-form { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.password-form input {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: 1px solid #333;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16px stops iOS from zooming in on focus */
+  text-align: center;
+}
+.password-form input:focus { outline: none; border-color: var(--accent); }
+.password-form .button { justify-content: center; min-height: 48px; }
+.form-error { min-height: 1.5em; margin: 0; color: var(--danger); font-size: 14px; }
+
+/* ---- Footer -------------------------------------------------------------- */
+
+.footer {
+  padding: 40px var(--page-pad) max(24px, env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+/* ---- Lightbox (PhotoSwipe) additions ------------------------------------- */
+
+.pswp { --pswp-bg: #000; }
+
+.pswp__video { display: flex; align-items: center; justify-content: center; }
+.pswp__video video { width: 100%; height: 100%; background: #000; object-fit: contain; }
+
+/* Top bar: same spacing as the gallery's own top bar, buttons centred vertically. */
+.pswp__top-bar {
+  height: auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px var(--page-pad);
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+.pswp__counter {
+  flex: none;
+  height: auto;
+  margin: 0;
+  font-size: 14px;
+  line-height: 40px;
+  opacity: 0.75;
+}
+/* Filename after the counter: "6 / 441 · SHP04752.JPG". Takes the free space and pushes the
+   buttons right; a long name is cut off with "…" instead of squeezing the buttons. */
+.pswp__filename {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #fff;
+  font-size: 14px;
+  line-height: 40px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.75;
+  user-select: none;
+}
+.pswp__filename::before { content: "·"; margin: 0 8px 0 0; }
+.pswp--one-slide .pswp__filename::before { content: none; } /* no counter shown, so no dot */
+/* PhotoSwipe's loading spinner is 60px tall and stretched the bar, pushing the buttons 10px lower
+   than in the gallery. Take it out of the row and centre it at the top instead. */
+.pswp__preloader {
+  position: absolute;
+  left: 50%;
+  top: max(12px, env(safe-area-inset-top));
+  height: 40px;
+  transform: translateX(-50%);
+}
+.pswp__preloader .pswp__icn { top: 50%; margin-top: -12px; }
+
+/* Download: like the gallery's "Download all" (light pill, icon + text). */
+.pswp__button.pswp__button--download-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  opacity: 1;
+}
+.pswp__button--download-button:hover { filter: brightness(1.08); }
+.pswp__button--download-button svg { width: 18px; height: 18px; flex: none; }
+/* Phones: icon-only Download, so the file name next to the counter has room to be read. */
+@media (max-width: 480px) {
+  .pswp__button.pswp__button--download-button { width: 40px; padding: 0; justify-content: center; }
+  .pswp__button--download-button span { display: none; }
+}
+
+/* Close and flag: like the gallery's round ✕ button. Flag turns flag-coloured when flagged. */
+.pswp__button.pswp__button--close,
+.pswp__button.pswp__button--flag-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  opacity: 1;
+}
+.pswp__button--close:hover,
+.pswp__button--flag-button:hover { background: var(--surface-hover); }
+.pswp__button--close svg,
+.pswp__button--flag-button svg { width: 18px; height: 18px; }
+.pswp__button.pswp__button--flag-button.is-flagged,
+.pswp__button.pswp__button--flag-button.is-flagged:hover { background: var(--flag); color: #fff; }
+
+.pswp__button--download-button:focus-visible,
+.pswp__button--flag-button:focus-visible,
+.pswp__button--close:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
