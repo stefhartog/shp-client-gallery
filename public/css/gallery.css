@@ -592,6 +592,15 @@ body.help-open { overflow: hidden; } /* the gallery behind it doesn't scroll */
 .help-menu-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--text); font-size: 15px; }
 .help-menu-item svg { display: block; width: 18px; height: 18px; color: var(--muted); }
 
+/* ---- No text selection where a long press opens a menu ------------------ */
+/* Android Chrome starts selecting text when the finger stays down: on the menu that pops up
+   under the finger, and on album names and tiles that were pressed to open it. */
+.menu, .tile, .album, .toast {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* ---- Soft save protection: no long-press "Save image" callout, no drag --- */
 
 .tile img, .album img, .pswp img, .pswp video {
