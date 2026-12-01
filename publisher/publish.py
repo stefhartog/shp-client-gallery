@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""SHP publisher: copies recent FileBrowser shares' previews and zips to Cloudflare R2.
+"""SHP publisher: copies live FileBrowser shares' previews and zips to Cloudflare R2.
 
 What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
   1. Lists FileBrowser's shares (API token, read only).
-  2. Picks the eligible ones: folder shares with no password, downloads allowed, not expired,
-     FileBrowser's own random hash (no custom alias), and recent (latest activity, i.e. newest
-     file date or folder created/modified time, within PUBLISH_MAX_AGE_DAYS). Shares still being
-     exported (latest activity < SETTLE_MINUTES ago) wait.
+  2. Picks the eligible ones: every folder share that is live for clients, i.e. no password,
+     downloads allowed, not expired, FileBrowser's own random hash (no custom alias). A share stays
+     on R2 exactly as long as its link works: lengthening the expiry in FileBrowser keeps it there
+     longer. Shares still being exported (latest activity, i.e. newest file date or folder
+     created/modified time, < SETTLE_MINUTES ago) wait.
   3. Reads each share through FileBrowser's public share API (the same listing the gallery sees,
      so hidden files like .cover.json are left out and the "modified" values match exactly).
   4. Copies FileBrowser's large (640 px) and xlarge (1024 px) preview of every photo and video to
@@ -70,7 +71,6 @@ class Settings:
         self.public_base = env("R2_PUBLIC_BASE", "https://dl.stefhartog.com").rstrip("/")
         self.cf_zone_id = env("CF_ZONE_ID", "")
         self.cf_api_token = env("CF_API_TOKEN", "")
-        self.max_age_days = float(env("PUBLISH_MAX_AGE_DAYS", "30"))
         self.settle_minutes = float(env("SETTLE_MINUTES", "10"))
         self.interval = int(env("INTERVAL_SECONDS", "300"))
         self.parallel = int(env("PARALLEL_UPLOADS", "4"))
@@ -585,15 +585,14 @@ def run_once(s, dry):
             continue
         if files is None:
             continue  # single-file share: nothing to publish
-        # Latest activity: the newest file date or folder created/modified time.
+        if not files:
+            continue  # empty folder: nothing to show yet
+        # Latest activity: the newest file date or folder created/modified time. Only used to wait
+        # for an export or copy to finish, not to decide whether a share is published.
         stamps = [f.get("modified") for f in files.values()] + folder_times
         times = [t for t in map(parse_time, stamps) if t]
-        if not files or not times:
-            continue
-        newest = max(times)
-        if now - newest > dt.timedelta(days=s.max_age_days):
-            continue  # an older gallery: stays on FileBrowser
-        if now - newest < dt.timedelta(minutes=s.settle_minutes):
+        newest = max(times) if times else None
+        if newest and now - newest < dt.timedelta(minutes=s.settle_minutes):
             log.info("%s: latest change is only %d min old, waiting for the export to settle",
                      h, (now - newest).total_seconds() // 60)
             if h in published:

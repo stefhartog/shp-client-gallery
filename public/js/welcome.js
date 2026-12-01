@@ -5,7 +5,7 @@ import { h } from './dom.js';
 
 const SEEN_KEY = 'shp:welcome-seen';
 const DELAY_MS = 400;  // let the page settle first
-const SHOW_MS = 2300;  // fade-in (0.3 s) plus 2 s on screen
+const SHOW_MS = 4300;  // fade-in (0.3 s) plus 4 s on screen
 
 let note = null;
 

@@ -71,11 +71,11 @@ publisher (`publisher/`), which the gallery never calls: the front end still onl
 URLs.
 
 - **Phase 0 (done):** Cloudflare caches the gallery's FileBrowser previews (`docs/DEPLOY.md`, 4b).
-- **Phase 1 (built):** the publisher copies recent, public shares' 640 and 1024 px previews to R2
+- **Phase 1 (built):** the publisher copies every live, public share's 640 and 1024 px previews to R2
   and writes `<hash>/manifest.json`. The gallery loads the manifest (0.6 s at most) and takes a
   preview from `dl.stefhartog.com` when the file's `modified` still matches; otherwise, or if the
-  R2 image fails, FileBrowser's. Password, no-download, expired, custom-alias and older shares
-  are never published.
+  R2 image fails, FileBrowser's. Password, no-download, expired and custom-alias shares
+  are never published; a share stays on R2 as long as its link works.
 - **Phase 2 (built):** "Download all" zips, one per folder with only that folder's own files,
   never split by default (`ZIP_PART_GB=0`). The manifest's `zips` section lists them per folder,
   and only once all are up. "Download all" in a folder uses its zips and those of every folder

@@ -1,4 +1,4 @@
-# SHP publisher: copies recent shares' previews (and later zips) to Cloudflare R2.
+# SHP publisher: copies live shares' previews and zips to Cloudflare R2.
 # Build on Unraid:  docker build -t shp-publisher /mnt/user/appdata/shp-publisher/src
 FROM python:3.12-alpine
 WORKDIR /app

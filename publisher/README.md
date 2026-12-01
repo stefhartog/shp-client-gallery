@@ -1,6 +1,6 @@
 # SHP publisher
 
-Copies recent FileBrowser shares' **previews** and **"Download all" zips** to Cloudflare R2, so
+Copies every live FileBrowser share's **previews** and **"Download all" zips** to Cloudflare R2, so
 galleries load and download from `dl.stefhartog.com` instead of the home connection (phases 1
 and 2 of `R2-DELIVERY-PLAN.md`). It runs on Unraid as a small container, every few minutes.
 
@@ -35,10 +35,13 @@ A share is published when **all** of these hold:
 - no password, and downloads allowed;
 - not expired;
 - FileBrowser's own random hash (no custom alias);
-- its latest activity is less than `PUBLISH_MAX_AGE_DAYS` ago (a recent export). Latest activity
-  is the newest file date **or** the newest time a folder in the share was created or changed, so
-  an old shoot copied in today (files keep their original dates) still counts as recent;
-- its latest activity is more than `SETTLE_MINUTES` ago (the export or copy has finished).
+- its latest activity is more than `SETTLE_MINUTES` ago (the export or copy has finished). Latest
+  activity is the newest file date **or** the newest time a folder in the share was created or
+  changed.
+
+So everything currently shared with clients is on R2, however old the shoot. A share stays there
+exactly as long as its link works: lengthen the expiry in FileBrowser and it stays longer. A share
+that never expires stays on R2 until you delete it (or give it a password or an expiry).
 
 When a share stops qualifying (deleted, expired, password added, …), the publisher removes it from
 R2 on the next run, manifest first, and purges its URLs from Cloudflare's cache.
@@ -56,7 +59,6 @@ All settings are environment variables. Secrets live **only** on the server.
 | `R2_BUCKET` | `shp-delivery` | |
 | `R2_PUBLIC_BASE` | `https://dl.stefhartog.com` | |
 | `CF_ZONE_ID`, `CF_API_TOKEN` | | Zone ID of stefhartog.com and the Cache Purge token |
-| `PUBLISH_MAX_AGE_DAYS` | `30` | Only shares with activity (file or folder change) newer than this |
 | `SETTLE_MINUTES` | `10` | Wait this long after the latest activity before publishing |
 | `INTERVAL_SECONDS` | `300` | Time between runs |
 | `PARALLEL_UPLOADS` | `4` | Previews copied at the same time |
