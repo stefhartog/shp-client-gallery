@@ -347,20 +347,20 @@ export function showFolder({ hash, path, listing, info, rootName }) {
     }, true);
   }
   // Clients: right-click / long-press on an album offers its download: the same zip(s) as the
-  // album's own "Download all" (from R2 when published and still current, otherwise FileBrowser's
+  // album's own "Download zip" (from R2 when published and still current, otherwise FileBrowser's
   // zip). Checked when the menu opens, not when the page is drawn.
   function clientAlbumMenu(album, folderPath, folder) {
     const title = splitFolderName(folder.name).title;
     const download = (href, size, label) => () =>
-      downloadZip({ href, size, title: `Download “${label}”`, what: `everything in “${label}”` });
+      downloadZip({ href, size, title: `Download “${label}” as zip`, what: `everything in “${label}”` });
     const itemsFor = (zips) => zips
       ? zips.map((z) => {
           const sub = z.folder.slice(folderPath.length).split('/').filter(Boolean).map((n) => splitFolderName(n).title);
           const label = [title, ...sub].join(' / ') + (z.parts > 1 ? `, part ${z.part} of ${z.parts}` : '');
-          return { label: `Download “${label}” · ${formatBytes(z.size)}`, icon: icons.download, action: download(z.url, z.size, label) };
+          return { label: `Download “${label}” as zip · ${formatBytes(z.size)}`, icon: icons.download, action: download(z.url, z.size, label) };
         })
       : [{
-          label: `Download “${title}”${folder.size ? ` · ${formatBytes(folder.size)}` : ''}`,
+          label: `Download “${title}” as zip${folder.size ? ` · ${formatBytes(folder.size)}` : ''}`,
           icon: icons.download,
           action: download(zipUrl(hash, folderPath), folder.size || 0, title),
         }];
@@ -566,11 +566,13 @@ export function showMessage({ title, text, retry, link }) {
     link ? h('a', { class: 'button', href: link.href }, link.label) : null));
 }
 
-// "Download all": prebuilt zips from R2 when the share is published (one per folder, so a folder
-// with subfolders gives several), otherwise FileBrowser's zip of the whole folder as before.
+// "Download zip": prebuilt zips from R2 when the share is published (one per folder, so a folder
+// with subfolders gives several: then "Download zips" and a choice), otherwise FileBrowser's zip
+// of the whole folder as before. The label says "zip" so it's clear this is one package to unpack,
+// not separate photos (that's what Select does: "Download 12").
 // On phones every zip goes through the zip sheet (zipsheet.js), which explains what to do with it.
 function downloadAllButton(hash, path, title, listing) {
-  const content = (size) => [h('span', { html: icons.download }), 'Download all',
+  const content = (size, label = 'Download zip') => [h('span', { html: icons.download }), label,
     size ? h('span', { class: 'size' }, formatBytes(size)) : null];
   // A link (so a computer can also right-click → save), but a click goes through downloadZip.
   const what = `everything in “${title}”`;
@@ -614,7 +616,7 @@ function downloadAllButton(hash, path, title, listing) {
     zips.forEach((z, i) => setTimeout(() => startDownload(z.url), i * 400));
   };
   const btn = h('button', { type: 'button', class: 'button', title: 'Choose which album to download' },
-    ...content(total));
+    ...content(total, 'Download zips'));
   btn.addEventListener('click', () => checked(() => {
     const r = btn.getBoundingClientRect();
     openMenu({
@@ -624,7 +626,7 @@ function downloadAllButton(hash, path, title, listing) {
         ...zips.map((z) => ({
           label: `${name(z)} · ${formatBytes(z.size)}`,
           icon: icons.download,
-          action: () => downloadZip({ href: z.url, size: z.size, title: `Download “${name(z)}”`, what: `everything in “${name(z)}”` }),
+          action: () => downloadZip({ href: z.url, size: z.size, title: `Download “${name(z)}” as zip`, what: `everything in “${name(z)}”` }),
         })),
       ].filter(Boolean),
       x: r.left, y: r.bottom + 6,

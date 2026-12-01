@@ -26,7 +26,10 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    - Preload the next and previous image.
 5. **Downloads**
    - Per photo: a download button in the lightbox that saves the **original** file.
-   - Whole folder: a prominent "Download all" button that uses FileBrowser's zip download, or
+   - Labels say what you get: **"Download zip"** (one package to unpack; **"Download zips"** when
+     it opens a choice of several albums; "Download “Album” as zip" in an album's menu) versus
+     **"Download 12"** for a selection of separate files ("Download 12 files" on a computer).
+   - Whole folder: a prominent "Download zip" button that uses FileBrowser's zip download, or
      the prebuilt zips on R2 for published shares (see "Fast delivery from Cloudflare R2").
    - Respect the share's download permission: hide the buttons if downloads are disabled.
 6. **Soft save protection.** Block the right-click menu and the long-press save callout on
@@ -86,9 +89,9 @@ URLs.
   preview from `dl.stefhartog.com` when the file's `modified` still matches; otherwise, or if the
   R2 image fails, FileBrowser's. Password, no-download, expired and custom-alias shares
   are never published; a share stays on R2 as long as its link works.
-- **Phase 2 (built):** "Download all" zips, one per folder with only that folder's own files,
+- **Phase 2 (built):** "Download zip" zips, one per folder with only that folder's own files,
   never split by default (`ZIP_PART_GB=0`). The manifest's `zips` section lists them per folder,
-  and only once all are up. "Download all" in a folder uses its zips and those of every folder
+  and only once all are up. "Download zip" in a folder uses its zips and those of every folder
   below it: one zip is a plain link, several open a "Which album?" menu (on a computer also "All,
   one after another"). No `zips` section: FileBrowser's zip as before.
   On the tap, the gallery first checks the R2 zips against the folders as they are now
@@ -97,7 +100,7 @@ URLs.
   removed or re-exported since the zips were built (say, while the publisher wasn't running), it
   uses FileBrowser's zip instead, so a download is never out of date.
 - **Zip sheet on phones** (`js/zipsheet.js`, `js/device.js`): every zip download on a touch device
-  (Download all, an album from the menu, a selection) first shows a short sheet: what a zip is,
+  (Download zip, an album from the menu, a selection) first shows a short sheet: what a zip is,
   this phone's own steps afterwards (iPhone: Files → tap the zip → Select All → Save Images;
   Android: Extract), "only want a few? use Select", "Don't show this again" and "More help"
   (opens the help at Downloading). From 1 GB it always shows, with a warning that it's best on a
@@ -142,5 +145,5 @@ URLs.
 ## Acceptance check
 
 On a phone over mobile data, a 100-photo share opens with a visible grid within about 2 s.
-Swiping is smooth, a single original downloads, "Download all" produces a working zip, and a
+Swiping is smooth, a single original downloads, "Download zip" produces a working zip, and a
 password-protected share works end to end.

@@ -278,11 +278,13 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6));
 }
 .album-shared svg { width: 100%; height: 100%; }
-/* Phones: the admin "Share link" button is icon-only, so it fits next to Select and Download all. */
+/* Phones: the admin "Share link" button is icon-only, so it fits next to Select and Download zip. */
 @media (max-width: 480px) {
   .share-link-button { width: 40px; padding: 0; justify-content: center; }
   .share-link-button .label-long { display: none; }
 }
+/* Selection bar on phones: "Download 12" without "files" (js/selection.js). */
+@media (max-width: 699px) { .label-files { display: none; } }
 .share-link-button svg { width: 18px; height: 18px; flex: none; }
 .admin-tag {
   margin: 0 0 10px;
@@ -854,7 +856,7 @@ body.help-open { overflow: hidden; } /* the gallery behind it doesn't scroll */
 }
 .pswp__preloader .pswp__icn { top: 50%; margin-top: -12px; }
 
-/* Download: like the gallery's "Download all" (light pill, icon + text). */
+/* Download: like the gallery's "Download zip" (light pill, icon + text). */
 .pswp__button.pswp__button--download-button {
   display: inline-flex;
   align-items: center;

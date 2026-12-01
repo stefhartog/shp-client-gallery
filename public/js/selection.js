@@ -38,9 +38,13 @@ export function createSelection({ photos, grid, hash, canDownload, onOpen, actio
   const flagLabel = h('span', {}, 'Flag');
   const flagBtn = h('button', { type: 'button', class: 'button secondary', onclick: flagSelected },
     h('span', { html: icons.flag }), flagLabel);
+  // "Download 12": separate files, so the number (not "zip"). Computers have room for
+  // "Download 12 files"; phones drop "files" (gallery.css), "12 selected" sits right next to it.
+  const downloadN = h('span');
+  const downloadFiles = h('span', { class: 'label-files' });
   const downloadBtn = canDownload
     ? h('button', { type: 'button', class: 'button', onclick: downloadSelected },
-        h('span', { html: icons.download }), h('span', { class: 'label-long' }, 'Download'))
+        h('span', { html: icons.download }), h('span', {}, 'Download', downloadN, downloadFiles))
     : null;
   const selectActions = h('div', { class: 'actions-group selecting', hidden: true },
     h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Stop selecting', onclick: () => stop(), html: icons.close }),
@@ -69,6 +73,8 @@ export function createSelection({ photos, grid, hash, canDownload, onOpen, actio
     flagLabel.textContent = allSelectedFlagged() ? 'Unflag' : 'Flag';
     if (downloadBtn) downloadBtn.classList.toggle('is-over', overLimit());
     if (downloadBtn) downloadBtn.disabled = selected.size === 0;
+    downloadN.textContent = selected.size ? ` ${selected.size}` : '';
+    downloadFiles.textContent = selected.size ? (selected.size === 1 ? ' file' : ' files') : '';
   }
 
   function start() {

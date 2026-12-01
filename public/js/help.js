@@ -30,7 +30,7 @@ const gest = (name, label) => h('div', { class: 'help-gesture' }, h('span', { ht
 
 // Look-alikes of the real buttons (same classes as in the gallery and the viewer).
 const btnSelect = () => h('span', { class: 'button secondary' }, 'Select');
-const btnDownloadAll = () => h('span', { class: 'button' }, h('span', { html: icons.download }), 'Download all');
+const btnDownloadAll = () => h('span', { class: 'button' }, h('span', { html: icons.download }), 'Download zip');
 const btnDownload = () => h('span', { class: 'button' }, h('span', { html: icons.download }), 'Download');
 const btnFlagText = () => h('span', { class: 'button secondary' }, h('span', { html: icons.flag }), 'Flag');
 const round = (icon, extra = '') => h('span', { class: `icon-button ${extra}`, html: icon });
@@ -110,7 +110,7 @@ function content() {
         'Or press and hold it in the overview, then tap Download at the top. On a computer: right-click it and choose Download original.'),
       h('h3', {}, 'Several photos'),
       pic(btnSelect()),
-      steps('Tap Select at the top, tap the photos you want, then tap Download.',
+      steps('Tap Select at the top, tap the photos you want, then tap Download (it shows how many).',
         'Quicker for a whole run: press and hold a photo, then drag up or down without letting go. Then tap Download.',
         `Up to ${formatBytes(CONFIG.selectionMaxBytes)} at a time: the counter at the top shows how much you’ve picked.`,
         platform() === 'ios'
@@ -118,8 +118,8 @@ function content() {
           : 'They download as separate photos, no zip file.'),
       h('h3', {}, 'Everything'),
       pic(btnDownloadAll()),
-      steps('Download all gives you everything in this album as one zip file: a package with all the photos.',
-        'In a gallery with several albums, you choose which album to download. Or press and hold an album (right-click on a computer) and tap Download.',
+      steps('Download zip gives you everything in this album as one zip file: a package with all the photos.',
+        'In a gallery with several albums the button says Download zips: you choose which album to download. Or press and hold an album (right-click on a computer) and tap Download … as zip.',
         'Large downloads (videos especially) are best on a computer with Wi-Fi.'),
       zipHelp(),
       platform() !== 'android' && h('p', { class: 'help-tip' },

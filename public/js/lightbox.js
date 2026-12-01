@@ -257,7 +257,7 @@ export function openLightbox({ photos, index, grid, hash, canDownload, extraItem
         order: 25, // after the close button (20), so Download sits far right like in the gallery
         isButton: true,
         tagName: 'a',
-        // Styled like the gallery's "Download all" button (see gallery.css).
+        // Styled like the gallery's "Download zip" button (see gallery.css).
         html: `${icons.download}<span>Download</span>`,
         onInit: (el) => {
           el.setAttribute('download', '');

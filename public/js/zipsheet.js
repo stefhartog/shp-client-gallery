@@ -28,10 +28,10 @@ function onKey(e) {
 
 /**
  * Download a zip; on phones through the sheet.
- * href: the zip's URL. size: bytes (or 0 if unknown). title: e.g. "Download all".
+ * href: the zip's URL. size: bytes (or 0 if unknown). title: e.g. "Download zip".
  * what: "all photos of this album" / "the 12 photos you selected". tip: show "only want a few?".
  */
-export function downloadZip({ href, size = 0, title = 'Download all', what = 'everything in this album', tip = true }) {
+export function downloadZip({ href, size = 0, title = 'Download zip', what = 'everything in this album', tip = true }) {
   const big = size >= BIG;
   if (!isTouchDevice() || (!big && localStorage.getItem(SKIP_KEY))) {
     startDownload(href);
