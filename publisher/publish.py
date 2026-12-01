@@ -6,8 +6,9 @@ What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
   2. Picks the eligible ones: every folder share that is live for clients, i.e. no password,
      downloads allowed, not expired, FileBrowser's own random hash (no custom alias). A share stays
      on R2 exactly as long as its link works: lengthening the expiry in FileBrowser keeps it there
-     longer. Shares still being exported (latest activity, i.e. newest file date or folder
-     created/modified time, < SETTLE_MINUTES ago) wait.
+     longer. A new share is published on the next run; changes to a published share wait until
+     the folder has been quiet for SETTLE_MINUTES (newest file date or folder created/modified
+     time), so an export into a live gallery isn't copied halfway.
   3. Reads each share through FileBrowser's public share API (the same listing the gallery sees,
      so hidden files like .cover.json are left out and the "modified" values match exactly).
   4. Copies FileBrowser's large (640 px) and xlarge (1024 px) preview of every photo and video to
@@ -596,17 +597,18 @@ def run_once(s, dry):
             continue  # single-file share: nothing to publish
         if not files:
             continue  # empty folder: nothing to show yet
-        # Latest activity: the newest file date or folder created/modified time. Only used to wait
-        # for an export or copy to finish, not to decide whether a share is published.
+        # A share already on R2 whose files changed waits until the folder has been quiet for
+        # SETTLE_MINUTES (newest file date or folder created/modified time), so an export into a live
+        # gallery isn't copied halfway. A new link goes straight away: it's made after the export.
         stamps = [f.get("modified") for f in files.values()] + folder_times
         times = [t for t in map(parse_time, stamps) if t]
         newest = max(times) if times else None
-        if newest and now - newest < dt.timedelta(minutes=s.settle_minutes):
-            log.info("%s: latest change is only %d min old, waiting for the export to settle",
-                     h, (now - newest).total_seconds() // 60)
-            if h in published:
+        if h in published and newest and now - newest < dt.timedelta(minutes=s.settle_minutes):
+            if published[h].get("fingerprint") != fingerprint(files):
+                log.info("%s: latest change is only %d min old, waiting for the export to settle",
+                         h, (now - newest).total_seconds() // 60)
                 keep.add(h)
-            continue
+                continue
 
         keep.add(h)
         fp = fingerprint(files)

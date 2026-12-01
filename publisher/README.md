@@ -35,13 +35,16 @@ A share is published when **all** of these hold:
 - no password, and downloads allowed;
 - not expired;
 - FileBrowser's own random hash (no custom alias);
-- its latest activity is more than `SETTLE_MINUTES` ago (the export or copy has finished). Latest
-  activity is the newest file date **or** the newest time a folder in the share was created or
-  changed.
 
 So everything currently shared with clients is on R2, however old the shoot. A share stays there
 exactly as long as its link works: lengthen the expiry in FileBrowser and it stays longer. A share
 that never expires stays on R2 until you delete it (or give it a password or an expiry).
+
+A **new** link is published on the next run: you make it after the export. **Changes** to a share
+that's already on R2 wait until the folder has been quiet for `SETTLE_MINUTES` (newest file date or
+the newest time a folder in the share was created or changed), so an export into a live gallery
+isn't copied halfway. Meanwhile clients keep seeing the current version. Zips are per folder, so
+edits saved into their own folder (say `Edited`) only rebuild that folder's small zip.
 
 When a share stops qualifying (deleted, expired, password added, …), the publisher removes it from
 R2 on the next run, manifest first, and purges its URLs from Cloudflare's cache.
@@ -59,7 +62,7 @@ All settings are environment variables. Secrets live **only** on the server.
 | `R2_BUCKET` | `shp-delivery` | |
 | `R2_PUBLIC_BASE` | `https://dl.stefhartog.com` | |
 | `CF_ZONE_ID`, `CF_API_TOKEN` | | Zone ID of stefhartog.com and the Cache Purge token |
-| `SETTLE_MINUTES` | `10` | Wait this long after the latest activity before publishing |
+| `SETTLE_MINUTES` | `10` | Changes to a published share wait for this much quiet first |
 | `INTERVAL_SECONDS` | `300` | Time between runs |
 | `PARALLEL_UPLOADS` | `4` | Previews copied at the same time |
 | `ZIPS` | `on` | `off` publishes previews only (and removes zips already on R2) |
