@@ -27,6 +27,10 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    previews (`contextmenu` handler plus `-webkit-touch-callout: none`), so clients use the
    download button and get the original. This is a nudge, not real protection.
 7. **Branding.** SH monogram, dark theme, a clean typeface, the client folder name as the title.
+7b. **First visit** (`js/welcome.js`): once per device, a small note under the logo with an arrow
+   to it: "Welcome to your gallery! Tap the logo at any time for a short guide to viewing,
+   downloading and flagging." It fades away after 2 seconds (or when the logo is tapped); the
+   logo pulses gently meanwhile. Never in admin mode.
 8. **States.** Loading skeletons, an empty folder message, and clear messages for an expired or
    invalid share and a wrong password.
 

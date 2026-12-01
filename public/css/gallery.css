@@ -117,8 +117,8 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 
 /* ---- Folder heading ----------------------------------------------------- */
 
-.hero { padding: 28px 0 22px; }
-@media (min-width: 700px) { .hero { padding: 56px 0 36px; } }
+.hero { padding: 14px 0 22px; }
+@media (min-width: 700px) { .hero { padding: 28px 0 36px; } }
 
 /* The big, thin title letters start ~6% of the font size in from their box (built into the font),
    so the back link and the count below are nudged by the same amount to line up with them. */
@@ -338,6 +338,20 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
 }
 .tile.selected img { transform: scale(0.94); border-radius: var(--radius); }
+/* A thin accent frame around a selected tile, so it reads as selected at a glance, not only by
+   its checkmark. Drawn over the photo; the checkmark and flag sit on top of it. */
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid #b3ada2;
+  border-radius: var(--radius);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.tile.selected::after { opacity: 1; }
+.tile .check, .tile .flag-badge { z-index: 1; }
 
 /* Flagged for editing: just a small grey flag, top left (the selection check is top right).
    No round background, so it reads as a marker, not a button. The soft shadow keeps it visible
@@ -708,10 +722,54 @@ body.help-open { overflow: hidden; } /* the gallery behind it doesn't scroll */
 .password-form .button { justify-content: center; min-height: 48px; }
 .form-error { min-height: 1.5em; margin: 0; color: var(--danger); font-size: 14px; }
 
+/* ---- First visit: a note under the logo (js/welcome.js) ----------------- */
+
+.welcome {
+  position: fixed;
+  z-index: 20; /* above the top bar */
+  width: min(300px, calc(100vw - 16px));
+  padding: 14px 16px;
+  border: 1px solid #2f2f2f;
+  pointer-events: none; /* just a note: taps go through to the page */
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.5s ease, transform 0.3s ease;
+  border-radius: 14px;
+  background: #1b1b1b;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.welcome::before { /* the arrow up to the logo */
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: calc(var(--arrow-x, 24px) - 7px);
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid #2f2f2f;
+  border-left: 1px solid #2f2f2f;
+  background: #1b1b1b;
+  transform: rotate(45deg);
+}
+.welcome p { margin: 0 0 8px; }
+.welcome p:last-child { margin-bottom: 0; }
+.welcome .welcome-title { color: var(--text); font-size: 15px; font-weight: 500; }
+.welcome.is-visible { opacity: 1; transform: none; transition-duration: 0.3s; }
+
+/* The logo pulses gently while the note points at it. */
+.brand.brand-pulse { animation: brand-pulse 1.6s ease-in-out 0.6s 3; }
+@keyframes brand-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .welcome { transition: none; }
+  .brand.brand-pulse { animation: none; }
+}
+
 /* ---- Footer -------------------------------------------------------------- */
 
 .footer {
-  padding: 40px var(--page-pad) max(24px, env(safe-area-inset-bottom));
+  padding: 20px var(--page-pad) max(24px, env(safe-area-inset-bottom));
   color: var(--muted);
   font-size: 12px;
   letter-spacing: 0.06em;

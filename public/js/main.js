@@ -4,6 +4,7 @@ import { CONFIG } from './config.js';
 import { parseLocation } from './router.js';
 import { showLoading, showFolder, showPassword, showMessage } from './views.js';
 import { openHelp } from './help.js';
+import { showWelcome } from './welcome.js';
 
 const shareInfoCache = new Map(); // hash → share info (it doesn't change while browsing)
 const rootNames = new Map();      // hash → name of the share's top folder
@@ -72,6 +73,7 @@ async function render({ restore = false } = {}) {
 
     showFolder({ hash, path, listing, info, rootName: rootNames.get(hash) });
     rendered = { hash, path };
+    if (!isAdmin(hash)) showWelcome(); // first visit on this device only
     restoreScroll(restore ? history.state?.scrollY : 0);
   } catch (err) {
     if (stale()) return;

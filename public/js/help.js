@@ -119,7 +119,7 @@ function content() {
       h('h3', {}, 'Everything'),
       pic(btnDownloadAll()),
       steps('Download all gives you everything in this album as one zip file: a package with all the photos.',
-        'In a gallery with several albums, you choose which album to download.',
+        'In a gallery with several albums, you choose which album to download. Or press and hold an album (right-click on a computer) and tap Download.',
         'Large downloads (videos especially) are best on a computer with Wi-Fi.'),
       zipHelp(),
       platform() !== 'android' && h('p', { class: 'help-tip' },

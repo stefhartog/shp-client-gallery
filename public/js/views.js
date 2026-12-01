@@ -260,6 +260,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
             albumLabel(folder.name),
             admin && folder.isShared ? h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }) : null);
           if (admin) adminAlbumMenu(album, folderPath, folder.name);
+          else if (canDownload) clientAlbumMenu(album, folderPath, folder);
           return album;
         }))
     : null;
@@ -295,6 +296,31 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       if (press.wasLongPress()) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
   }
+  // Clients: right-click / long-press on an album offers its download: the same zip(s) as the
+  // album's own "Download all" (from R2 when published, otherwise FileBrowser's zip).
+  function clientAlbumMenu(album, folderPath, folder) {
+    const title = splitFolderName(folder.name).title;
+    const zips = deliveryZips(hash, folderPath);
+    const download = (href, size, label) => () =>
+      downloadZip({ href, size, title: `Download “${label}”`, what: `everything in “${label}”` });
+    const items = zips
+      ? zips.map((z) => {
+          const sub = z.folder.slice(folderPath.length).split('/').filter(Boolean).map((n) => splitFolderName(n).title);
+          const label = [title, ...sub].join(' / ') + (z.parts > 1 ? `, part ${z.part} of ${z.parts}` : '');
+          return { label: `Download “${label}” · ${formatBytes(z.size)}`, icon: icons.download, action: download(z.url, z.size, label) };
+        })
+      : [{
+          label: `Download “${title}”${folder.size ? ` · ${formatBytes(folder.size)}` : ''}`,
+          icon: icons.download,
+          action: download(zipUrl(hash, folderPath), folder.size || 0, title),
+        }];
+    const press = watchMenuGesture(album, (x, y) => openMenu({ title, x, y, items }));
+    // The finger lifting after a long-press is not a tap; don't open the album.
+    album.addEventListener('click', (e) => {
+      if (press.wasLongPress()) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+  }
+
   // Admin: an album's picture as the cover of the folder we're in (for folders that hold only
   // albums). Stored relative to this folder ("Sub/SHP04821.jpg"), so it works the same in admin
   // mode and in a share, whose paths start lower down.
