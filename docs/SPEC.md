@@ -55,6 +55,22 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   makes and caches them before a client opens the link. Progress shows in the toast. Stops if the
   page is reloaded or closed.
 
+## Fast delivery from Cloudflare R2 (in progress)
+
+Full plan: `R2-DELIVERY-PLAN.md` (next to this repo). It adds one **server-side job**, the
+publisher (`publisher/`), which the gallery never calls: the front end still only reads static
+URLs.
+
+- **Phase 0 (done):** Cloudflare caches the gallery's FileBrowser previews (`docs/DEPLOY.md`, 4b).
+- **Phase 1 (built):** the publisher copies recent, public shares' 640 and 1024 px previews to R2
+  and writes `<hash>/manifest.json`. The gallery loads the manifest (0.6 s at most) and takes a
+  preview from `dl.stefhartog.com` when the file's `modified` still matches; otherwise, or if the
+  R2 image fails, FileBrowser's. Password, no-download, expired, custom-alias and older shares
+  are never published.
+- **Next:** zips, one per folder (phase 2); selections as up to 20 separate files (phase 3).
+- Known gap: between a share being removed and the next publisher run (5 minutes), its R2 files
+  are still reachable with the link; the publisher then deletes them and purges Cloudflare's cache.
+
 ## Nice to have (later)
 
 - Grouping by subfolder on one page.

@@ -1,5 +1,5 @@
 // Entry point: read the URL, load the share, pick the right screen.
-import { getShareInfo, getListing, getPassword, setPassword, clearPassword, isAdmin, markPrivate } from './api.js';
+import { getShareInfo, getListing, getPassword, setPassword, clearPassword, isAdmin, markPrivate, loadDelivery } from './api.js';
 import { CONFIG } from './config.js';
 import { parseLocation } from './router.js';
 import { showLoading, showFolder, showPassword, showMessage } from './views.js';
@@ -49,6 +49,9 @@ async function render({ restore = false } = {}) {
   // Only show the skeleton when changing folder, not on a password retry.
   if (rendered.hash !== hash || rendered.path !== path) showLoading();
 
+  // Fast delivery manifest (R2), fetched alongside; it gives up after a moment on its own.
+  const delivery = loadDelivery(hash);
+
   try {
     // Admin mode has no share: Stef can always download, and there's no password.
     if (isAdmin(hash)) shareInfoCache.set(hash, { disableDownload: false, hasPassword: false });
@@ -63,6 +66,9 @@ async function render({ restore = false } = {}) {
     if (stale()) return;
     if (path === '/') rootNames.set(hash, isAdmin(hash) ? CONFIG.adminRootName : listing.name);
     if (isAdmin(hash) && path === '/') listing.name = CONFIG.adminRootName;
+
+    await delivery; // previews come from R2 if this share is published
+    if (stale()) return;
 
     showFolder({ hash, path, listing, info, rootName: rootNames.get(hash) });
     rendered = { hash, path };

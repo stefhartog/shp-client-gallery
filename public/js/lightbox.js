@@ -204,6 +204,13 @@ export function openLightbox({ photos, index, grid, hash, canDownload, extraItem
   // If we had to guess the size, fix it once the real image is in.
   pswp.on('loadComplete', ({ content, isError }) => {
     const img = content.element;
+    const photo0 = content.data.photo;
+    if (isError && photo0?.lightboxFallback && photo0.lightboxSrc !== photo0.lightboxFallback) {
+      // An R2 preview that fails: show FileBrowser's instead.
+      photo0.lightboxSrc = photo0.lightboxFallback;
+      pswp.refreshSlideContent(content.index);
+      return;
+    }
     if (isError || !img?.naturalWidth) return;
     const photo = content.data.photo;
     const wasGuessed = !photo.width;

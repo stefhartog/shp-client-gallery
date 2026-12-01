@@ -9,3 +9,8 @@ desktop.ini
 
 # Local tool settings
 .claude/settings.local.json
+
+# Publisher secrets and state (server only)
+*.env
+!.env.example
+publisher/state.json

@@ -77,13 +77,53 @@ const versionOf = (modified) => {
   return Number.isNaN(t) ? null : t.toString(36);
 };
 
-export const previewUrl = (hash, path, size, modified) => {
+// FileBrowser's preview of a file (or a folder's first photo).
+export const fbPreviewUrl = (hash, path, size, modified) => {
   const v = versionOf(modified);
   return apiUrl('/resources/preview', {
     hash, path, size, inline: 'true',
     ...(v ? { v } : {}),
     ...(privateShares.has(hash) ? { private: '1' } : {}),
   });
+};
+
+// ---- Fast delivery from R2 ------------------------------------------------------------------
+// The publisher (publisher/publish.py) copies recent shares' previews to R2 and writes
+// <deliveryBase>/<hash>/manifest.json, listing each file with the "modified" value its previews
+// were made from. A preview comes from R2 only when that value still matches the listing (so a
+// re-exported photo uses FileBrowser until the next publisher run). No manifest: FileBrowser.
+
+const deliveries = new Map(); // hash -> manifest, or null when the share isn't published
+
+export async function loadDelivery(hash) {
+  if (!CONFIG.deliveryBase || isAdmin(hash)) return null;
+  if (deliveries.has(hash)) return deliveries.get(hash);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CONFIG.deliveryTimeout);
+  try {
+    const res = await fetch(`${CONFIG.deliveryBase}/${encodeURIComponent(hash)}/manifest.json`, {
+      cache: 'no-cache', credentials: 'omit', signal: controller.signal,
+    });
+    const manifest = res.ok ? await res.json() : null;
+    deliveries.set(hash, manifest?.version === 1 ? manifest : null);
+  } catch {
+    return null; // too slow or offline: FileBrowser this time, try again on the next folder
+  } finally {
+    clearTimeout(timer);
+  }
+  return deliveries.get(hash);
+}
+
+const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/');
+
+// The preview to show: from R2 when published and unchanged, otherwise FileBrowser's.
+export const previewUrl = (hash, path, size, modified) => {
+  const previews = deliveries.get(hash)?.previews;
+  if (modified && previews?.files?.[path] === modified && previews.sizes?.includes(size)) {
+    const v = versionOf(modified);
+    return `${CONFIG.deliveryBase}/${encodeURIComponent(hash)}/previews/${size}${encodePath(path)}.jpg${v ? `?v=${v}` : ''}`;
+  }
+  return fbPreviewUrl(hash, path, size, modified);
 };
 
 export const downloadUrl = (hash, path) => apiUrl('/resources/download', { hash, file: path });

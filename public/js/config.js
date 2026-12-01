@@ -24,6 +24,13 @@ export const CONFIG = {
   // Name used on the send button and in the message ("Send to Stef").
   photographerName: 'Stef',
 
+  // ---- Fast delivery from Cloudflare R2 (publisher/, R2-DELIVERY-PLAN.md) --------------------
+  // Published shares have <deliveryBase>/<shareHash>/manifest.json; their previews then come from
+  // R2. '' turns this off. The manifest gets deliveryTimeout ms; slower or missing means
+  // FileBrowser as before.
+  deliveryBase: 'https://dl.stefhartog.com',
+  deliveryTimeout: 600,
+
   // ---- Admin mode: /gallery/admin, for Stef only ----------------------------------------------
   // Browses the whole FileBrowser source with his own FileBrowser login (log in to FileBrowser
   // first in the same browser) and adds "Share link" to the menus. Nothing secret lives here:

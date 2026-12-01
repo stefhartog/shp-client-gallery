@@ -118,7 +118,14 @@ export function createGrid(items, handlers) {
         pump();
       };
       img.onload = () => done(true);
-      img.onerror = () => done(false);
+      img.onerror = () => {
+        // An R2 preview that fails: try FileBrowser's once before giving up.
+        if (item.gridFallback && img.src !== new URL(item.gridFallback, location.href).href) {
+          img.src = item.gridFallback;
+          return;
+        }
+        done(false);
+      };
       if (index < 8) img.fetchPriority = 'high';
       img.src = item.gridSrc;
     }
@@ -136,6 +143,8 @@ export function createGrid(items, handlers) {
     while (!stopped && warming < PARALLEL_WARMUPS) {
       // Skip what the grid has already requested for real.
       warmNext = Math.max(warmNext, next);
+      // Previews on R2 need no warming: FileBrowser doesn't have to make them.
+      while (warmNext < items.length && /^https?:/.test(items[warmNext].gridSrc)) warmNext++;
       if (warmNext >= items.length) return;
       const index = warmNext++;
       warming++;

@@ -53,4 +53,5 @@ FileBrowser domain to it. Updating = copy the contents of `public/` to the serve
 | `public/js/names.js` | Folder names for display: "2025_03_12_Anna_Studio" → "Anna Studio" + "12 March 2025". |
 | `public/js/flags.js` | Photos flagged for editing (kept on the client's device) and the list for "Send to Stef". |
 | `public/js/lightbox.js` | PhotoSwipe viewer with download button and filename; plays videos too. |
+| `publisher/` | Server-side job (Unraid container) that copies recent shares' previews to Cloudflare R2; see `publisher/README.md`. |
 | `public/vendor/photoswipe/` | PhotoSwipe 5.4.4 (local copy, no CDN). |

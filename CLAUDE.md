@@ -58,6 +58,8 @@ Read `docs/SPEC.md` before starting work. Check `docs/API.md` before calling any
 
 ## Don'ts
 
-- Don't add a backend unless `docs/SPEC.md` is updated to call for one.
+- Don't add a backend unless `docs/SPEC.md` is updated to call for one. (SPEC now calls for one
+  server-side job, `publisher/`, which copies previews/zips to Cloudflare R2. The gallery itself
+  stays static and never calls it. Its secrets live only on the server.)
 - Don't hard-code a share hash, password or domain outside one config spot.
 - Don't load full-resolution originals in the grid or while swiping.
