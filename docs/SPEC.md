@@ -50,6 +50,9 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   album and photo menus and the folder's top bar. It copies an existing working link, or creates
   one with the same settings as FileBrowser's share form, except that new links expire after 30 days. Without that login FileBrowser refuses
   every admin request, so clients can't use it. No backend, no token in the code.
+  **Remove share link** (album menu, when the album has one; photo menu): after a confirm, deletes
+  every share link of that folder or file (`DELETE /api/share?hash=…`); the publisher takes it off
+  R2 on its next run.
 - **Album covers** (admin mode): "Use as album cover" on a photo or video in the menu. Stored as a
   hidden `.cover.json` (`{"cover": "<file name>"}`) in that folder; album tiles use it for
   everyone, falling back to FileBrowser's first photo (or a subfolder's) when there is none.

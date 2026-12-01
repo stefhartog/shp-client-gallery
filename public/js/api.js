@@ -183,6 +183,20 @@ export async function getSharesFor(path) {
   return (Array.isArray(shares) ? shares : []).reverse();
 }
 
+// Deletes one share link. (Built by hand: apiUrl() uses `hash` for "which gallery", but here it's
+// the share's own hash.)
+export async function deleteShare(shareHash) {
+  let res;
+  try {
+    res = await fetch(`${CONFIG.adminApiBase}/share?hash=${encodeURIComponent(shareHash)}`, {
+      method: 'DELETE', credentials: 'same-origin',
+    });
+  } catch {
+    throw new ApiError(0, 'Network error');
+  }
+  if (!res.ok && res.status !== 404) throw new ApiError(res.status, res.statusText);
+}
+
 // A new link with exactly the settings FileBrowser's own share form sends (CONFIG.adminShareDefaults).
 export const createShare = (path) =>
   getJson('/share', { hash: ADMIN }, ADMIN, {

@@ -11,7 +11,7 @@ import { showToast, openMenu, startDownload } from './menu.js';
 import { downloadZip } from './zipsheet.js';
 import { isTouchDevice } from './device.js';
 import { watchMenuGesture } from './gestures.js';
-import { shareLink, preparePreviews } from './admin.js';
+import { shareLink, removeShareLinks, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
 import { splitFolderName } from './names.js';
 
@@ -288,6 +288,10 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       items: [
         { label: 'Open', icon: icons.expand, action: () => navigate(folderHref(hash, folderPath)) },
         { label: 'Share link', icon: icons.link, action: () => shareLink(folderPath, name, x, y).then((s) => s && markShared(album)) },
+        album.querySelector('.album-shared') && {
+          label: 'Remove share link', icon: icons.close,
+          action: () => removeShareLinks(folderPath, splitFolderName(name).title).then((done) => done && album.querySelector('.album-shared')?.remove()),
+        },
         coverItem(album),
         { label: 'Prepare previews', icon: icons.grid, action: () => preparePreviews(folderPath, splitFolderName(name).title) },
       ].filter(Boolean),
@@ -345,6 +349,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
   const adminPhotoItems = admin
     ? (photo, x, y) => [
         { label: 'Share link', icon: icons.link, action: () => shareLink(photo.path, photo.name, x, y) },
+        { label: 'Remove share link', icon: icons.close, action: () => removeShareLinks(photo.path, photo.name) },
         !single && (photo.name === cover
           ? { label: 'Remove as album cover', icon: icons.image, action: () => chooseCover(null) }
           : { label: 'Use as album cover', icon: icons.image, action: () => chooseCover(photo.name) }),

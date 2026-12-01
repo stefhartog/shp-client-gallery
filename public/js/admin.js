@@ -3,7 +3,7 @@
 // every admin request with 401 (see main.js).
 import { CONFIG, BASE_PATH } from './config.js';
 import { icons } from './dom.js';
-import { getSharesFor, createShare, getListing, previewUrl } from './api.js';
+import { getSharesFor, createShare, deleteShare, getListing, previewUrl } from './api.js';
 import { openMenu, showToast } from './menu.js';
 
 const galleryLink = (hash) => `${location.origin}${BASE_PATH}${encodeURIComponent(hash)}`;
@@ -49,6 +49,36 @@ export async function shareLink(path, name, x = window.innerWidth / 2, y = 120) 
   } catch (err) {
     showToast(err.status === 401 ? 'Log in to FileBrowser first' : `Couldn’t make a link for ${name}`);
     return null;
+  } finally {
+    busy = false;
+  }
+}
+
+/**
+ * Removes every share link of a folder or file (live or expired), after a confirm. The publisher
+ * then takes it off R2 on its next run. Returns true when links were removed.
+ */
+export async function removeShareLinks(path, name) {
+  if (busy) return false;
+  busy = true;
+  try {
+    const shares = await getSharesFor(path);
+    if (!shares.length) {
+      showToast(`No share link for ${name}`);
+      return false;
+    }
+    const n = shares.length;
+    if (!window.confirm(`Remove ${n === 1 ? 'the share link' : `all ${n} share links`} for “${name}”?
+
+Anyone with ${n === 1 ? 'the link' : 'these links'} loses access. This can’t be undone.`)) {
+      return false;
+    }
+    for (const share of shares) await deleteShare(share.hash);
+    showToast(n === 1 ? 'Share link removed' : `${n} share links removed`);
+    return true;
+  } catch (err) {
+    showToast(err.status === 401 ? 'Log in to FileBrowser first' : `Couldn’t remove the link for ${name}`);
+    return false;
   } finally {
     busy = false;
   }
