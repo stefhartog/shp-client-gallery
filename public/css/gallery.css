@@ -236,6 +236,9 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
   width: 100%;
   height: 100%;
   object-fit: cover;
+  /* Portraits are taller than the 4:5 tile: crop only from the bottom, never through a head.
+     (Landscape photos are still cropped evenly left and right.) */
+  object-position: 50% 0;
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5);

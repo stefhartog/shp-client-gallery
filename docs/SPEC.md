@@ -17,6 +17,7 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    the page for clients (admin mode keeps one): the phone's or browser's back is what people use.
    An album tile is its cover with two more photos stacked behind it (6 and 12 px up and to the
    right, darker), so it can't be mistaken for a single photo, plus a count line ("707 photos").
+   Photos taller than the 4:5 tile are cropped from the bottom only, so a portrait keeps its head.
    The two photos (from a third and two thirds of the way through; video stills when there are
    too few photos) and the count come from the R2 manifest; without one (not on R2 yet, admin
    mode) plain cards stand in and there is no count.
