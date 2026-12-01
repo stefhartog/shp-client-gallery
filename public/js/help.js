@@ -90,7 +90,7 @@ function content() {
     section('Browsing', null,
       pic(gest('tap', 'Tap')),
       steps(
-        'Tap an album to open it. Use the back link above the title, or your phone’s back button, to go back.',
+        'Tap an album to open it. Use your phone’s back button or gesture (or the browser’s back button) to go back.',
         'Tap any photo or video to see it full screen.')),
 
     section('Viewing photos', null,

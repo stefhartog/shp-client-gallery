@@ -136,6 +136,14 @@ document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('.tile, .album, .pswp')) e.preventDefault();
 });
 
+// iPhone Safari can still pinch-zoom a page despite touch-action; its own gesture events stop it.
+// The lightbox is left alone: PhotoSwipe does its own zooming there.
+for (const type of ['gesturestart', 'gesturechange']) {
+  document.addEventListener(type, (e) => {
+    if (!e.target.closest?.('.pswp')) e.preventDefault();
+  }, { passive: false });
+}
+
 // The logo opens "How this gallery works".
 document.querySelector('.topbar .brand')?.addEventListener('click', openHelp);
 

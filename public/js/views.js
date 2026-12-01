@@ -192,9 +192,10 @@ export function showFolder({ hash, path, listing, info, rootName }) {
   const { title, date } = splitFolderName(folderName);
   setTitle(title);
 
-  // Back link to the parent folder.
+  // Back link to the parent folder: admin mode only (deep in the whole FileBrowser tree). Clients
+  // use their phone's or browser's back, which the gallery's history supports.
   let back = null;
-  if (!isRoot) {
+  if (!isRoot && admin) {
     const parent = parentPath(path);
     const topName = rootName || (admin ? CONFIG.adminRootName : 'All photos');
     const parentName = splitFolderName(parent === '/' ? topName : parent.split('/').filter(Boolean).pop()).title;

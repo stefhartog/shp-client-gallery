@@ -13,7 +13,8 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    password-protected, show a branded password screen and pass the password on the way
    FileBrowser expects (see `docs/API.md`).
 2. **Folder view.** Show subfolders as album tiles (with a cover thumbnail) and photos as a
-   justified or masonry grid. Navigating subfolders updates the URL, so the back button works.
+   justified or masonry grid. Navigating subfolders updates the URL, so the back button works. There is no back link on
+   the page for clients (admin mode keeps one): the phone's or browser's back is what people use.
 3. **Sorting by name**, ascending, which is shooting order.
 4. **Lightbox** with PhotoSwipe: swipe on mobile, arrow keys on desktop, pinch to zoom.
    - Grid uses **small previews**. Lightbox uses **large previews**. Originals load only on download.

@@ -44,6 +44,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* No pinch-zoom (or double-tap zoom) of the page itself: it only ever made the gallery wobble.
+   Scrolling still works. The lightbox has its own pinch-zoom (PhotoSwipe sets touch-action: none
+   on itself and handles the fingers). */
+html, body { touch-action: pan-x pan-y; }
+
 main { flex: 1; width: 100%; max-width: var(--max-width); margin: 0 auto; padding: 0 var(--page-pad); }
 
 a { color: inherit; }
