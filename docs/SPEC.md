@@ -86,6 +86,11 @@ URLs.
   and only once all are up. "Download all" in a folder uses its zips and those of every folder
   below it: one zip is a plain link, several open a "Which album?" menu (on a computer also "All,
   one after another"). No `zips` section: FileBrowser's zip as before.
+  On the tap, the gallery first checks the R2 zips against the folders as they are now
+  (`zipChecks` in the manifest: per folder a file count plus a checksum of each file's name, size
+  and date, worked out the same way by the publisher and by `api.js`). If anything was added,
+  removed or re-exported since the zips were built (say, while the publisher wasn't running), it
+  uses FileBrowser's zip instead, so a download is never out of date.
 - **Zip sheet on phones** (`js/zipsheet.js`, `js/device.js`): every zip download on a touch device
   (Download all, an album from the menu, a selection) first shows a short sheet: what a zip is,
   this phone's own steps afterwards (iPhone: Files → tap the zip → Select All → Save Images;

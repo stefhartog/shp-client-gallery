@@ -127,6 +127,10 @@ each run ends with a `run done: …` line.
 - Each manifest carries the share link's expiry (`"expire"`, Unix seconds, `0` = never) for the
   gallery's "Expires in N days" line. Change the expiry in FileBrowser and the next run rewrites
   just the manifest (`<hash>: expiry now 2027-03-01 21:07 UTC`); nothing is copied again.
+- Each manifest with zips also has `"zipChecks"`: per zipped folder `"<files>-<checksum>"`
+  (`folder_check()`; the gallery's `folderCheck()` in `public/js/api.js` must stay identical). The
+  gallery uses the R2 zips only if they still match the folders, so they're safe even while this
+  container is stopped. Manifests from before this were updated once (`<hash>: manifest updated`).
 - Removals run **before** uploads, so a deleted share (or one that got a password) leaves R2 on
   the next run, even while a big new share is still uploading.
 - `https://dl.stefhartog.com/<shareHash>/manifest.json` opens and lists the files.

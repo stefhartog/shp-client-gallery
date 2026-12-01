@@ -148,6 +148,49 @@ export function deliveryZips(hash, folderPath) {
   return list.length ? list : null;
 }
 
+// The R2 zips, but only if they still match the folders: if files were added, removed or
+// re-exported since the zips were built (say, while the publisher wasn't running), null, so the
+// download uses FileBrowser's zip, which is always current. Reads every folder below folderPath
+// once (listing: the one of folderPath itself, already loaded). Called when a client taps a
+// download, so a moment's wait is fine.
+export async function checkedDeliveryZips(hash, folderPath, listing) {
+  const zips = deliveryZips(hash, folderPath);
+  const expected = deliveries.get(hash)?.zipChecks;
+  if (!zips || !expected) return zips; // a manifest from before zipChecks: trust it
+  try {
+    const actual = {};
+    const queue = [[folderPath, listing]];
+    while (queue.length) {
+      const [path, known] = queue.shift();
+      const l = known || await getListing(hash, path);
+      const files = (l.files || []).filter((f) => !f.hidden);
+      if (files.length) actual[path] = folderCheck(files);
+      for (const d of l.folders || []) if (!d.hidden) queue.push([`${path}${d.name}/`, null]);
+    }
+    const want = Object.keys(expected).filter((folder) => folder.startsWith(folderPath));
+    const same = want.length === Object.keys(actual).length
+      && want.every((folder) => actual[folder] === expected[folder]);
+    return same ? zips : null;
+  } catch {
+    return null; // can't check: FileBrowser's zip is the safe choice
+  }
+}
+
+// "<count>-<hash>" of one folder's own files. Must stay identical to folder_check() in
+// publisher/publish.py: per file a 32-bit FNV-1a of "name\nsize\nmodified" (UTF-8), added up.
+const utf8 = new TextEncoder();
+function folderCheck(files) {
+  let total = 0;
+  for (const f of files) {
+    let h = 0x811c9dc5;
+    for (const b of utf8.encode(`${f.name}\n${Math.trunc(f.size || 0)}\n${f.modified || ''}`)) {
+      h = Math.imul(h ^ b, 0x01000193) >>> 0;
+    }
+    total = (total + h) >>> 0;
+  }
+  return `${files.length}-${total.toString(16).padStart(8, '0')}`;
+}
+
 export const downloadUrl =(hash, path) => apiUrl('/resources/download', { hash, file: path });
 
 // paths: one folder ("/Album/") or a list of files. FileBrowser zips them all into one download.
