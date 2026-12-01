@@ -134,6 +134,15 @@ export function shareExpiry(hash) {
   return expire > 0 ? new Date(expire * 1000) : null;
 }
 
+// The photos and videos in an album and every album below it, in shooting order, from the
+// manifest: [{ path, modified }]. null when the share isn't on R2.
+export function albumMedia(hash, folderPath) {
+  const files = deliveries.get(hash)?.previews?.files;
+  if (!files) return null;
+  return Object.keys(files).filter((p) => p.startsWith(folderPath)).sort()
+    .map((path) => ({ path, modified: files[path] }));
+}
+
 // "Download all" from R2: the zips of this folder and of every folder below it (one zip per folder,
 // each file in exactly one zip), as [{ url, name, size, files, folder, part, parts }] in folder
 // order. null when the share has no zips on R2 (yet): then FileBrowser's zip as before.

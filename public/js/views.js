@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
+import { previewUrl, fbPreviewUrl, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -125,11 +125,39 @@ function albumCover(hash, folderPath, modified) {
   return img;
 }
 
+// An album tile shows its cover with two more photos from the album stacked behind it, so it reads
+// as "more inside" and can't be mistaken for a single photo. The two come from about a third and
+// two thirds of the way through (shooting order), from the R2 manifest; video stills if the album
+// has too few photos. Without a manifest (not on R2 yet, admin mode) plain cards stand in for them.
+const isVideoPath = (p) => /\.(mp4|m4v|mov)$/i.test(p);
+function albumPicture(hash, folderPath, modified) {
+  const cover = albumCover(hash, folderPath, modified);
+  const all = albumMedia(hash, folderPath) || [];
+  const photos = all.filter((m) => !isVideoPath(m.path));
+  const media = photos.length >= 3 ? photos : all;
+  const step = Math.floor(media.length / 3);
+  const picks = media.length >= 3 ? [media[2 * step], media[step]] : [];
+  const back = (m) => (m
+    ? h('img', { alt: '', loading: 'lazy', draggable: 'false', src: previewUrl(hash, m.path, CONFIG.gridSize, m.modified) })
+    : h('span', { class: 'album-card' }));
+  return h('span', { class: 'album-pile' }, back(picks[0]), back(picks[1]), cover);
+}
+
+// "707 photos · 16 videos" under an album's name, from the R2 manifest (null without one).
+function albumCount(hash, folderPath) {
+  const media = albumMedia(hash, folderPath);
+  if (!media?.length) return null;
+  const videos = media.filter((m) => isVideoPath(m.path)).length;
+  const photos = media.length - videos;
+  return [photos && plural(photos, 'photo'), videos && plural(videos, 'video')].filter(Boolean).join(' · ');
+}
+
 // The name on an album tile, with the date from the name (if any) as a smaller line above it,
 // so the names line up along the bottom whether a folder has a date or not.
-function albumLabel(name) {
+function albumLabel(name, count) {
   const { title, date } = splitFolderName(name);
-  return h('span', { class: 'album-name' }, date ? h('span', { class: 'album-date' }, date) : null, title);
+  return h('span', { class: 'album-name' }, date ? h('span', { class: 'album-date' }, date) : null, title,
+    count ? h('span', { class: 'album-count' }, count) : null);
 }
 
 export function showLoading() {
@@ -274,8 +302,8 @@ export function showFolder({ hash, path, listing, info, rootName }) {
         folders.map((folder) => {
           const folderPath = `${path}${folder.name}/`;
           const album = internalLink(folderHref(hash, folderPath), { class: 'album' },
-            albumCover(hash, folderPath, folder.modified),
-            albumLabel(folder.name),
+            albumPicture(hash, folderPath, folder.modified),
+            albumLabel(folder.name, albumCount(hash, folderPath)),
             admin && folder.isShared ? h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }) : null);
           if (admin) adminAlbumMenu(album, folderPath, folder.name);
           else if (canDownload) clientAlbumMenu(album, folderPath, folder);
@@ -351,7 +379,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
   // mode and in a share, whose paths start lower down.
   function coverItem(album) {
     if (single || path === '/') return null; // the top folder has no album tile anywhere
-    const img = album.querySelector('img');
+    const img = album.querySelector('.album-pile > img:last-child'); // the cover, in front
     const shown = img?.naturalWidth ? new URL(img.src).searchParams.get('path') : null;
     if (!shown?.startsWith(path)) return null; // no picture on this tile (yet)
     const rel = shown.slice(path.length);

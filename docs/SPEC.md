@@ -15,6 +15,11 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
 2. **Folder view.** Show subfolders as album tiles (with a cover thumbnail) and photos as a
    justified or masonry grid. Navigating subfolders updates the URL, so the back button works. There is no back link on
    the page for clients (admin mode keeps one): the phone's or browser's back is what people use.
+   An album tile is its cover with two more photos stacked behind it (6 and 12 px up and to the
+   right, darker), so it can't be mistaken for a single photo, plus a count line ("707 photos").
+   The two photos (from a third and two thirds of the way through; video stills when there are
+   too few photos) and the count come from the R2 manifest; without one (not on R2 yet, admin
+   mode) plain cards stand in and there is no count.
 3. **Sorting by name**, ascending, which is shooting order.
 4. **Lightbox** with PhotoSwipe: swipe on mobile, arrow keys on desktop, pinch to zoom.
    - Grid uses **small previews**. Lightbox uses **large previews**. Originals load only on download.

@@ -49,6 +49,10 @@ body {
    on itself and handles the fingers). */
 html, body { touch-action: pan-x pan-y; }
 
+/* The flash phones draw over a link or button while it's pressed: a soft gray instead of the
+   browser's own blue, which clashes with the colour-free look. */
+html { -webkit-tap-highlight-color: rgb(255 255 255 / 0.12); }
+
 main { flex: 1; width: 100%; max-width: var(--max-width); margin: 0 auto; padding: 0 var(--page-pad); }
 
 a { color: inherit; }
@@ -213,22 +217,37 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 @media (min-width: 700px)  { .albums { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 1100px) { .albums { grid-template-columns: repeat(4, 1fr); } }
 
+/* The cover with two photos (or plain cards) stacked behind it, sticking out 6 and 12 px up and to
+   the right (js/views.js, albumPicture). The margin makes room for them; the back ones are darker
+   so the cover stays in front. */
 .album {
   position: relative;
   display: block;
   aspect-ratio: 4 / 5;
-  overflow: hidden;
+  margin: 12px 12px 0 0;
   border-radius: var(--radius);
-  background: var(--surface);
   text-decoration: none;
 }
 .album:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.album img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s ease; }
-.album:hover img { transform: scale(1.03); }
+.album-pile { position: absolute; inset: 0; }
+.album-pile > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5);
+}
+.album-pile > :nth-child(1) { transform: translate(12px, -12px); filter: brightness(0.6); }
+.album-pile > :nth-child(2) { transform: translate(6px, -6px); filter: brightness(0.8); }
+.album-card { background: #4a4640; }
 .album::after {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: var(--radius);
   background: linear-gradient(transparent 45%, rgb(0 0 0 / 0.75));
 }
 .album-name {
@@ -241,6 +260,8 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+
+.album-count { display: block; margin-top: 2px; color: rgb(255 255 255 / 0.75); font-size: 12px; font-weight: 400; letter-spacing: 0.04em; }
 
 .album-date { display: block; margin-bottom: 2px; color: rgb(255 255 255 / 0.75); font-size: 12px; font-weight: 400; letter-spacing: 0.04em; }
 
