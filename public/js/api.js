@@ -126,7 +126,21 @@ export const previewUrl = (hash, path, size, modified) => {
   return fbPreviewUrl(hash, path, size, modified);
 };
 
-export const downloadUrl = (hash, path) => apiUrl('/resources/download', { hash, file: path });
+// "Download all" from R2: the zips of this folder and of every folder below it (one zip per folder,
+// each file in exactly one zip), as [{ url, name, size, files, folder, part, parts }] in folder
+// order. null when the share has no zips on R2 (yet): then FileBrowser's zip as before.
+export function deliveryZips(hash, folderPath) {
+  const zips = deliveries.get(hash)?.zips;
+  if (!zips) return null;
+  const list = Object.keys(zips).sort()
+    .filter((folder) => folder.startsWith(folderPath))
+    .flatMap((folder) => zips[folder].map((z) => ({
+      ...z, folder, url: `${CONFIG.deliveryBase}/${encodeURIComponent(hash)}/${encodePath(z.key)}`,
+    })));
+  return list.length ? list : null;
+}
+
+export const downloadUrl =(hash, path) => apiUrl('/resources/download', { hash, file: path });
 
 // paths: one folder ("/Album/") or a list of files. FileBrowser zips them all into one download.
 export const zipUrl = (hash, paths) =>

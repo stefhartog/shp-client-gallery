@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SHP publisher: copies recent FileBrowser shares' previews to Cloudflare R2 (phase 1).
+"""SHP publisher: copies recent FileBrowser shares' previews and zips to Cloudflare R2.
 
 What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
   1. Lists FileBrowser's shares (API token, read only).
@@ -11,11 +11,13 @@ What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
      so hidden files like .cover.json are left out and the "modified" values match exactly).
   4. Copies FileBrowser's large (640 px) and xlarge (1024 px) preview of every photo and video to
      R2, only for files that are new or changed, and deletes previews of files that are gone.
-  5. Writes <hash>/manifest.json last: its presence tells the gallery the previews are ready.
-  6. Unpublishes shares that are no longer eligible (manifest first, then the rest), and purges
+  5. Builds one uncompressed zip per folder (only that folder's own files, split into parts above
+     ZIP_PART_GB) from the originals, and uploads them. A folder's zip is only rebuilt when its
+     own files change.
+  6. Writes <hash>/manifest.json last: its presence tells the gallery the previews are ready; its
+     "zips" section appears once every folder's zip is up.
+  7. Unpublishes shares that are no longer eligible (manifest first, then the rest), and purges
      every deleted or replaced URL from Cloudflare's cache.
-
-Zips (phase 2) will be added to the same run and manifest.
 
 Run once:        python publish.py
 Run forever:     python publish.py --loop          (every INTERVAL_SECONDS)
@@ -32,16 +34,20 @@ import json
 import logging
 import os
 import re
+import shutil
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 log = logging.getLogger("publisher")
 
 PREVIEW_SIZES = ("large", "xlarge")  # 640 px grid, 1024 px lightbox (docs/API.md)
 MANIFEST_VERSION = 1
+PREVIEW_CACHE = "public, max-age=86400"  # 1 day: caps exposure if a purge ever fails
+ZIP_CACHE = "public, max-age=3600"       # 1 hour, same reason
 
 
 # ---- Settings --------------------------------------------------------------------------------
@@ -69,6 +75,10 @@ class Settings:
         self.interval = int(env("INTERVAL_SECONDS", "300"))
         self.parallel = int(env("PARALLEL_UPLOADS", "4"))
         self.state_file = env("STATE_FILE", "/data/state.json")
+        self.zips = env("ZIPS", "on").lower() not in ("0", "off", "false", "no")
+        self.zip_part_bytes = int(float(env("ZIP_PART_GB", "2")) * 1024 ** 3)
+        self.upload_kbps = int(env("UPLOAD_KBPS", "0"))  # kilobits per second for zips, 0 = no cap
+        self.work_dir = env("WORK_DIR", os.path.join(os.path.dirname(self.state_file) or ".", "work"))
         if not (self.cf_zone_id and self.cf_api_token):
             log.warning("CF_ZONE_ID / CF_API_TOKEN not set: deleted files can stay reachable "
                         "from Cloudflare's cache for up to a day")
@@ -149,6 +159,11 @@ class FileBrowser:
         return self._get("/public/api/resources/preview",
                          {"hash": share_hash, "path": path, "size": size, "inline": "true"}, raw=True)
 
+    def download(self, share_hash, path):
+        """The original file, as an open response to read from."""
+        query = urllib.parse.urlencode({"hash": share_hash, "file": path})
+        return urllib.request.urlopen(f"{self.s.fb_url}/public/api/resources/download?{query}", timeout=120)
+
     def walk(self, share_hash):
         """All files of a folder share as {path: file}, through the public listing, plus the
         folders' own created/modified times. (None, None) if it's a single-file share.
@@ -191,6 +206,20 @@ class Storage:
         self.r2.put_object(Bucket=self.s.r2_bucket, Key=key, Body=body,
                            ContentType=content_type, CacheControl=cache_control)
 
+    def upload_file(self, key, filename, content_type, cache_control, disposition):
+        """A big file (a zip) from disk; boto3 splits it into parts by itself."""
+        if self.dry:
+            return
+        from boto3.s3.transfer import TransferConfig
+        chunk = 64 * 1024 ** 2
+        if self.s.upload_kbps > 0:
+            config, callback = TransferConfig(multipart_chunksize=chunk, max_concurrency=1), Throttle(self.s.upload_kbps)
+        else:
+            config, callback = TransferConfig(multipart_chunksize=chunk), None
+        self.r2.upload_file(filename, self.s.r2_bucket, key, Config=config, Callback=callback,
+                            ExtraArgs={"ContentType": content_type, "CacheControl": cache_control,
+                                       "ContentDisposition": disposition})
+
     def delete(self, keys):
         keys = list(keys)
         for i in range(0, len(keys), 1000):
@@ -205,6 +234,21 @@ class Storage:
 
     def url(self, key):
         return f"{self.s.public_base}/{key}"
+
+
+class Throttle:
+    """boto3 progress callback that sleeps to stay under UPLOAD_KBPS, so a big zip upload leaves
+    room on the home connection for clients and for Stef's own work."""
+
+    def __init__(self, kbps):
+        self.rate = kbps * 1000 / 8  # bytes per second
+        self.start, self.sent = time.monotonic(), 0
+
+    def __call__(self, n):
+        self.sent += n
+        ahead = self.sent / self.rate - (time.monotonic() - self.start)
+        if ahead > 0:
+            time.sleep(ahead)
 
 
 class Purger:
@@ -269,8 +313,60 @@ def eligible(share, now):
     return None
 
 
-def publish_share(share_hash, files, fb, storage, purger, record, dry):
-    """Copy new/changed previews, remove gone ones, write the manifest. Returns the new record."""
+def publish_share(share_hash, share_name, files, fb, storage, purger, record, s, dry):
+    """Copy new/changed previews and zips, remove gone ones, write the manifest. Returns the new
+    record. "zipsComplete" false means some zip failed; the next run tries those again."""
+    started = time.monotonic()
+    done = copy_previews(share_hash, files, fb, storage, purger, record)
+
+    # Zips (one per folder). While any is being rebuilt the manifest has no "zips", so the gallery
+    # uses FileBrowser's zip and never a stale or half-published set.
+    keep, todo, stale = plan_zips(files if s.zips else {}, record.get("zips", {}))
+    if dry:
+        if todo:
+            log.info("%s: would build %d zips", share_hash,
+                     sum(len(split_parts(items, s.zip_part_bytes)) for _, items, _ in todo))
+        todo = []
+    if todo or stale:
+        write_manifest(share_hash, storage, purger, done, None)
+    zips, complete = dict(keep), True
+    if todo:
+        built, complete = build_zips(share_hash, share_name, todo, fb, storage, s)
+        zips.update(built)
+    published_at = write_manifest(share_hash, storage, purger, done, zips if complete else None)
+    live = {p["key"] for z in zips.values() for p in z["parts"]}
+    stale = [p for p in stale if p["key"] not in live]  # a rebuild with the same content keeps its key
+    if stale:  # only now: the new manifest no longer points at them
+        storage.delete(p["key"] for p in stale)
+        purger.add(zip_url(storage, p["key"]) for p in stale)
+
+    took = int(time.monotonic() - started)
+    log.info("%s: done in %d:%02d; %d previews%s on R2", share_hash, took // 60, took % 60, len(done),
+             f", {sum(len(z['parts']) for z in zips.values())} zips" if zips else "")
+    return {"previews": done, "zips": zips, "zipsComplete": complete, "publishedAt": published_at}
+
+
+def write_manifest(share_hash, storage, purger, previews, zips):
+    """<hash>/manifest.json: what the gallery may take from R2. Returns its publishedAt."""
+    manifest = {
+        "version": MANIFEST_VERSION,
+        "hash": share_hash,
+        "publishedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "base": f"{storage.s.public_base}/{share_hash}/",
+        "previews": {"sizes": list(PREVIEW_SIZES), "files": previews},
+    }
+    if zips:
+        prefix = f"{share_hash}/"
+        manifest["zips"] = {folder: [{**p, "key": p["key"][len(prefix):]} for p in zips[folder]["parts"]]
+                            for folder in sorted(zips)}
+    storage.put(f"{share_hash}/manifest.json", json.dumps(manifest, separators=(",", ":")).encode(),
+                "application/json", "no-cache")
+    purger.add([storage.url(f"{share_hash}/manifest.json")])
+    return manifest["publishedAt"]
+
+
+def copy_previews(share_hash, files, fb, storage, purger, record):
+    """Copy new/changed previews, remove gone ones. Returns {path: modified} of what's on R2."""
     media = {p: f for p, f in files.items() if is_media(f)}
     done = dict(record.get("previews", {}))  # path -> modified already on R2
 
@@ -282,7 +378,7 @@ def publish_share(share_hash, files, fb, storage, purger, record, dry):
         try:
             for size in PREVIEW_SIZES:
                 body = fb.preview(share_hash, path, size)
-                storage.put(preview_key(share_hash, size, path), body, "image/jpeg", "public, max-age=86400")
+                storage.put(preview_key(share_hash, size, path), body, "image/jpeg", PREVIEW_CACHE)
         except urllib.error.URLError as e:
             # FileBrowser couldn't make this preview: leave it out of the manifest (the gallery
             # then uses FileBrowser for it) and try again next run.
@@ -292,7 +388,7 @@ def publish_share(share_hash, files, fb, storage, purger, record, dry):
 
     if todo:
         log.info("%s: copying previews of %d files", share_hash, len(todo))
-    started = last_report = time.monotonic()
+    last_report = time.monotonic()
     copied = failed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=storage.s.parallel) as pool:
         for path, modified in pool.map(copy, todo):
@@ -313,20 +409,122 @@ def publish_share(share_hash, files, fb, storage, purger, record, dry):
         for p in gone:
             purger.add(preview_urls(storage, share_hash, p, done.pop(p)))
 
-    manifest = {
-        "version": MANIFEST_VERSION,
-        "hash": share_hash,
-        "publishedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "base": f"{storage.s.public_base}/{share_hash}/",
-        "previews": {"sizes": list(PREVIEW_SIZES), "files": done},
-    }
-    storage.put(f"{share_hash}/manifest.json", json.dumps(manifest, separators=(",", ":")).encode(),
-                "application/json", "no-cache")
-    purger.add([storage.url(f"{share_hash}/manifest.json")])
-    took = int(time.monotonic() - started)
-    log.info("%s: done, %d files copied%s in %d:%02d; %d files on R2", share_hash, copied,
-             f" ({failed} without preview, retried next run)" if failed else "", took // 60, took % 60, len(done))
-    return {"previews": done, "fingerprint": record.get("fingerprint"), "publishedAt": manifest["publishedAt"]}
+    if todo:
+        log.info("%s: previews done, %d copied%s", share_hash, copied,
+                 f" ({failed} without preview, retried next run)" if failed else "")
+    return done
+
+
+# ---- Zips: one per folder, with only that folder's own files (R2-DELIVERY-PLAN.md, section 2) ----
+
+def folder_of(path):
+    return path.rsplit("/", 1)[0] + "/"
+
+
+def plan_zips(files, old):
+    """Which folders' zips are still good (keep), which need building (todo), and which old zip
+    parts can go once the new manifest is up (stale). A folder's zip only changes when its own
+    files do, so a re-export of one folder rebuilds just that folder."""
+    by_folder = {}
+    for p in sorted(files):
+        by_folder.setdefault(folder_of(p), []).append((p, files[p]))
+    keep, todo = {}, []
+    for folder, items in by_folder.items():
+        fp = fingerprint(dict(items))[:12]
+        if old.get(folder, {}).get("fp") == fp:
+            keep[folder] = old[folder]
+        else:
+            todo.append((folder, items, fp))
+    stale = [p for folder, z in old.items() if folder not in keep for p in z["parts"]]
+    return keep, todo, stale
+
+
+def split_parts(items, limit):
+    """Split a folder's files into parts of at most `limit` bytes, on file boundaries."""
+    parts, current, size = [], [], 0
+    for item in items:
+        n = int(item[1].get("size") or 0)
+        if current and size + n > limit:
+            parts.append(current)
+            current, size = [], 0
+        current.append(item)
+        size += n
+    return parts + ([current] if current else [])
+
+
+def zip_name(share_name, folder, part, parts):
+    """The name the client's download gets: "2026_11_28_EventLounge - Party - Late.zip"."""
+    name = " - ".join([share_name] + [x for x in folder.split("/") if x])
+    return name + (f" (part {part} of {parts})" if parts > 1 else "") + ".zip"
+
+
+def content_disposition(name):
+    """attachment with the zip's name: plain filename for old browsers, filename* for the rest."""
+    plain = "".join(c if 32 <= ord(c) < 127 and c not in '"\\' else "_" for c in name)
+    return f"attachment; filename=\"{plain}\"; filename*=UTF-8''{urllib.parse.quote(name, safe='')}"
+
+
+def zip_url(storage, key):
+    return f"{storage.s.public_base}/{quote_path(key)}"
+
+
+def zip_time(modified):
+    """Zip entries carry the file's own date (as FileBrowser shows it, in its own time zone)."""
+    t = parse_time(modified)
+    if not t or t.year < 1980:
+        return (1980, 1, 1, 0, 0, 0)
+    return (t.year, t.month, t.day, t.hour, t.minute, t.second)
+
+
+def write_zip(fb, share_hash, share_name, items, target):
+    """Uncompressed zip (photos and videos don't compress). Entry paths start with the share's
+    folder name, so unpacking any set of a share's zips rebuilds the same folder structure."""
+    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as zf:
+        for path, f in items:
+            info = zipfile.ZipInfo(share_name + path, date_time=zip_time(f.get("modified")))
+            info.compress_type = zipfile.ZIP_STORED
+            info.external_attr = 0o644 << 16
+            info.file_size = int(f.get("size") or 0)  # lets zipfile pick ZIP64 for huge files
+            with fb.download(share_hash, path) as res, zf.open(info, "w") as out:
+                shutil.copyfileobj(res, out, 1024 * 1024)
+
+
+def build_zips(share_hash, share_name, todo, fb, storage, s):
+    """Build and upload the zips in `todo`, one folder at a time, so WORK_DIR only ever holds one
+    part. Returns ({folder: record}, complete)."""
+    os.makedirs(s.work_dir, exist_ok=True)
+    tmp = os.path.join(s.work_dir, f"{share_hash}.zip.tmp")
+    total = sum(len(split_parts(items, s.zip_part_bytes)) for _, items, _ in todo)
+    log.info("%s: building %d zips", share_hash, total)
+    built, complete = {}, True
+    for folder, items, fp in todo:
+        groups = split_parts(items, s.zip_part_bytes)
+        parts = []
+        try:
+            for i, group in enumerate(groups, 1):
+                started = time.monotonic()
+                label = "files" if len(groups) == 1 else f"files-part{i}of{len(groups)}"
+                key = f"{share_hash}/zips{folder}{label}-{fp}.zip"  # new key per version: no stale cache
+                name = zip_name(share_name, folder, i, len(groups))
+                write_zip(fb, share_hash, share_name, group, tmp)
+                size = os.path.getsize(tmp)
+                storage.upload_file(key, tmp, "application/zip", ZIP_CACHE, content_disposition(name))
+                parts.append({"key": key, "name": name, "size": size, "files": len(group),
+                              "part": i, "parts": len(groups)})
+                took = int(time.monotonic() - started)
+                log.info("%s: zip %s: %d files, %d MB, in %d:%02d", share_hash, name, len(group),
+                         size // 1024 ** 2, took // 60, took % 60)
+        except Exception as e:  # leave this folder out; the next run tries it again
+            log.warning("%s: zip of %s failed (%s); FileBrowser's zip is used until it works",
+                        share_hash, folder, e)
+            storage.delete(p["key"] for p in parts)
+            complete = False
+            continue
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        built[folder] = {"fp": fp, "parts": parts}
+    return built, complete
 
 
 def unpublish(share_hash, storage, purger, record, reason):
@@ -337,6 +535,7 @@ def unpublish(share_hash, storage, purger, record, reason):
     purger.add([storage.url(manifest)])
     for p, modified in record.get("previews", {}).items():
         purger.add(preview_urls(storage, share_hash, p, modified))
+    purger.add(zip_url(storage, p["key"]) for z in record.get("zips", {}).values() for p in z["parts"])
 
 
 def fingerprint(files):
@@ -391,7 +590,7 @@ def run_once(s, dry):
         keep.add(h)
         fp = fingerprint(files)
         record = published.get(h, {})
-        if record.get("fingerprint") != fp:
+        if record.get("fingerprint") != fp or (s.zips and not record.get("zipsComplete")):
             todo.append((h, share.get("path"), files, fp))
 
     # Pass 2: removals first, so a deleted share or one that got a password leaves R2 right away,
@@ -406,7 +605,8 @@ def run_once(s, dry):
     # Pass 3: copy what's new or changed.
     for h, path, files, fp in todo:
         log.info("%s: publishing %s (%d files)", h, path, len(files))
-        new = publish_share(h, files, fb, storage, purger, published.get(h, {}), dry)
+        share_name = (path or "").rstrip("/").rsplit("/", 1)[-1] or "Gallery"
+        new = publish_share(h, share_name, files, fb, storage, purger, published.get(h, {}), s, dry)
         new["fingerprint"] = fp
         new["path"] = path
         published[h] = new

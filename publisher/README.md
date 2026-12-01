@@ -1,11 +1,27 @@
 # SHP publisher
 
-Copies recent FileBrowser shares' **previews** to Cloudflare R2, so galleries load from
-`dl.stefhartog.com` instead of the home connection (phase 1 of `R2-DELIVERY-PLAN.md`; zips follow
-in phase 2). It runs on Unraid as a small container, every 5 minutes.
+Copies recent FileBrowser shares' **previews** and **"Download all" zips** to Cloudflare R2, so
+galleries load and download from `dl.stefhartog.com` instead of the home connection (phases 1
+and 2 of `R2-DELIVERY-PLAN.md`). It runs on Unraid as a small container, every few minutes.
 
 The gallery reads `https://dl.stefhartog.com/<shareHash>/manifest.json`. If it's there, previews of
-unchanged files come from R2; for everything else, the gallery uses FileBrowser as before.
+unchanged files come from R2, and so does "Download all" once the share's zips are up; for
+everything else, the gallery uses FileBrowser as before.
+
+## Zips
+
+- **One zip per folder, holding only that folder's own files**, so every file is stored once.
+  "Download all" in a folder gives its zip plus those of every folder below it: one zip is a
+  plain download, several open a short list ("All, one after another", or one at a time).
+- Uncompressed (photos and videos don't compress), split into parts above `ZIP_PART_GB`.
+- Paths inside start with the share's folder name (`2026_05_26_Blaze/Jeans/SHP09115.jpg`), so
+  unpacking any set of them rebuilds the same folders. The download is named
+  `2026_05_26_Blaze - Jeans.zip`, or `… (part 1 of 4).zip`.
+- Built from the originals through FileBrowser's public share API (no extra disk mount), one
+  part at a time in `WORK_DIR`, then uploaded and deleted.
+- A folder's zip is only rebuilt when **its own** files change; each version gets a new URL, so a
+  stale cached copy is never served. While any zip of a share is being rebuilt, the gallery uses
+  FileBrowser's zip.
 
 ## What gets published
 
@@ -40,6 +56,10 @@ All settings are environment variables. Secrets live **only** on the server.
 | `SETTLE_MINUTES` | `10` | Wait this long after the latest activity before publishing |
 | `INTERVAL_SECONDS` | `300` | Time between runs |
 | `PARALLEL_UPLOADS` | `4` | Previews copied at the same time |
+| `ZIPS` | `on` | `off` publishes previews only (and removes zips already on R2) |
+| `ZIP_PART_GB` | `2` | Split a folder's zip above this size |
+| `UPLOAD_KBPS` | `0` | Upload cap for zips in kilobits per second, e.g. `20000` ≈ 20 Mbit/s; `0` = no cap |
+| `WORK_DIR` | `/data/work` | Where a zip part is built before upload; needs room for one part |
 
 ## Install on Unraid
 
@@ -79,7 +99,8 @@ each run ends with a `run done: …` line.
 ## Checks
 
 - Log: `publishing /ShpResults/... (N files)`, `copying previews of N files`, a progress line about
-  once a minute (`300 of 1925 files copied`), then `done, N files copied in m:ss`. Every run ends
+  once a minute (`300 of 1925 files copied`), `building N zips`, one line per zip
+  (`zip 2026_05_26_Blaze - Jeans.zip: 7 files, 12 MB, in 0:03`), then `done in m:ss`. Every run ends
   with `run done: N shares on R2, N published, N removed`, so a quiet log still shows it's alive.
 - Removals run **before** uploads, so a deleted share (or one that got a password) leaves R2 on
   the next run, even while a big new share is still uploading.

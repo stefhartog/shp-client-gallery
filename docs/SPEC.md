@@ -20,7 +20,8 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    - Preload the next and previous image.
 5. **Downloads**
    - Per photo: a download button in the lightbox that saves the **original** file.
-   - Whole folder: a prominent "Download all" button that uses FileBrowser's zip download.
+   - Whole folder: a prominent "Download all" button that uses FileBrowser's zip download, or
+     the prebuilt zips on R2 for published shares (see "Fast delivery from Cloudflare R2").
    - Respect the share's download permission: hide the buttons if downloads are disabled.
 6. **Soft save protection.** Block the right-click menu and the long-press save callout on
    previews (`contextmenu` handler plus `-webkit-touch-callout: none`), so clients use the
@@ -67,7 +68,12 @@ URLs.
   preview from `dl.stefhartog.com` when the file's `modified` still matches; otherwise, or if the
   R2 image fails, FileBrowser's. Password, no-download, expired, custom-alias and older shares
   are never published.
-- **Next:** zips, one per folder (phase 2); selections as up to 20 separate files (phase 3).
+- **Phase 2 (built):** "Download all" zips, one per folder with only that folder's own files
+  (split into parts above `ZIP_PART_GB`). The manifest's `zips` section lists them per folder,
+  and only once all are up. "Download all" in a folder uses its zips and those of every folder
+  below it: one zip is a plain link, several open a menu ("All, one after another", or each zip).
+  No `zips` section: FileBrowser's zip as before.
+- **Next:** selections as up to 20 separate files (phase 3).
 - Known gap: between a share being removed and the next publisher run (5 minutes), its R2 files
   are still reachable with the link; the publisher then deletes them and purges Cloudflare's cache.
 

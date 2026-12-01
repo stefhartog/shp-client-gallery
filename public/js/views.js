@@ -1,13 +1,13 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, downloadUrl, zipUrl, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
+import { previewUrl, fbPreviewUrl, downloadUrl, zipUrl, deliveryZips, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { createSelection } from './selection.js';
 import { isFlagged, flagCount, flagList } from './flags.js';
-import { showToast, openMenu } from './menu.js';
+import { showToast, openMenu, startDownload } from './menu.js';
 import { watchMenuGesture } from './gestures.js';
 import { shareLink, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
@@ -375,11 +375,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       normalActions.append(btn);
     }
     if (canDownload && view === 'all' && !single && (photos.length || folders.length)) {
-      normalActions.append(
-        h('a', { class: 'button', href: zipUrl(hash, path), download: true, title: 'Download everything in this folder as a zip file' },
-          h('span', { html: icons.download }),
-          'Download all',
-          listing.size ? h('span', { class: 'size' }, formatBytes(listing.size)) : null));
+      normalActions.append(downloadAllButton(hash, path, title, listing));
     }
 
     if (grid) {
@@ -481,4 +477,45 @@ export function showMessage({ title, text, retry, link }) {
     h('p', {}, text),
     retry ? h('button', { class: 'button secondary', onclick: retry }, 'Try again') : null,
     link ? h('a', { class: 'button', href: link.href }, link.label) : null));
+}
+
+// "Download all": prebuilt zips from R2 when the share is published (one per folder, so a folder
+// with subfolders gives several), otherwise FileBrowser's zip of the whole folder as before.
+function downloadAllButton(hash, path, title, listing) {
+  const content = (size) => [h('span', { html: icons.download }), 'Download all',
+    size ? h('span', { class: 'size' }, formatBytes(size)) : null];
+  const zips = deliveryZips(hash, path);
+  if (!zips) {
+    return h('a', { class: 'button', href: zipUrl(hash, path), download: true, title: 'Download everything in this folder as a zip file' },
+      ...content(listing.size));
+  }
+  const total = zips.reduce((sum, z) => sum + (z.size || 0), 0);
+  if (zips.length === 1) {
+    return h('a', { class: 'button', href: zips[0].url, title: 'Download everything in this folder as a zip file' },
+      ...content(total));
+  }
+  // Several zips: a menu with all of them, and one entry that starts them one after another.
+  const label = (z) => {
+    const rel = z.folder.slice(path.length).split('/').filter(Boolean).map((n) => splitFolderName(n).title);
+    const part = z.parts > 1 ? `, part ${z.part} of ${z.parts}` : '';
+    return `${rel.length ? rel.join(' / ') : title}${part} · ${formatBytes(z.size)}`;
+  };
+  const downloadAll = () => {
+    showToast(`Downloading ${plural(zips.length, 'zip file')}`);
+    zips.forEach((z, i) => setTimeout(() => startDownload(z.url), i * 400));
+  };
+  const btn = h('button', { type: 'button', class: 'button', title: `Everything in this folder, as ${zips.length} zip files` },
+    ...content(total));
+  btn.addEventListener('click', () => {
+    const r = btn.getBoundingClientRect();
+    openMenu({
+      title: `${plural(zips.length, 'zip file')} · ${formatBytes(total)}`,
+      items: [
+        { label: 'All, one after another', icon: icons.download, action: downloadAll },
+        ...zips.map((z) => ({ label: label(z), icon: icons.download, action: () => startDownload(z.url) })),
+      ],
+      x: r.left, y: r.bottom + 6,
+    });
+  });
+  return btn;
 }

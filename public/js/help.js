@@ -110,7 +110,7 @@ function content() {
       steps('Tap Select at the top, tap the photos you want, then tap Download. They arrive as one zip file.'),
       h('h3', {}, 'Everything'),
       pic(btnDownloadAll()),
-      steps('Download all gives you this whole album as one zip file. Large albums can take a while, so use Wi-Fi if you can.'),
+      steps('Download all gives you this whole album as a zip file. An album with folders inside may come as a few zip files, one per folder: pick one, or get them all one after another. Large albums can take a while, so use Wi-Fi if you can.'),
       h('p', { class: 'help-tip' },
         h('strong', {}, 'On iPhone: '),
         'downloads go to the Files app (Downloads). To put a photo in your Photos library, open it there, tap Share and choose Save Image. Tap a zip file to unpack it.')),
