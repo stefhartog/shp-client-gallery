@@ -71,7 +71,10 @@ All settings are environment variables. Secrets live **only** on the server.
 
 ## Updating
 
-Copy the new `publish.py` to `src/`, build again (step 2), and restart the container.
+Copy the new `publish.py` to `src/`, build again (step 2), then **recreate** the container:
+Docker tab → shp-publisher → Edit → Apply (no changes needed). A plain restart keeps running the
+old image. Check: `docker exec shp-publisher grep -c "run done" /app/publish.py` prints `1`, and
+each run ends with a `run done: …` line.
 
 ## Checks
 
