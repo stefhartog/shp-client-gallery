@@ -4,8 +4,9 @@
 What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
   1. Lists FileBrowser's shares (API token, read only).
   2. Picks the eligible ones: folder shares with no password, downloads allowed, not expired,
-     FileBrowser's own random hash (no custom alias), and recent (newest file within
-     PUBLISH_MAX_AGE_DAYS). Shares still being exported (newest file < SETTLE_MINUTES old) wait.
+     FileBrowser's own random hash (no custom alias), and recent (latest activity, i.e. newest
+     file date or folder created/modified time, within PUBLISH_MAX_AGE_DAYS). Shares still being
+     exported (latest activity < SETTLE_MINUTES ago) wait.
   3. Reads each share through FileBrowser's public share API (the same listing the gallery sees,
      so hidden files like .cover.json are left out and the "modified" values match exactly).
   4. Copies FileBrowser's large (640 px) and xlarge (1024 px) preview of every photo and video to
@@ -149,23 +150,27 @@ class FileBrowser:
                          {"hash": share_hash, "path": path, "size": size, "inline": "true"}, raw=True)
 
     def walk(self, share_hash):
-        """All files of a folder share as {path: file}, through the public listing. None if it's
-        a single-file share."""
+        """All files of a folder share as {path: file}, through the public listing, plus the
+        folders' own created/modified times. (None, None) if it's a single-file share.
+
+        The folder times matter because copied files keep their original dates: a shoot from
+        last year copied in today has only old file dates, but its folders are new."""
         root = self.listing(share_hash, "/")
         if root.get("type") and root["type"] != "directory":
-            return None
-        files, queue, first = {}, ["/"], root
+            return None, None
+        files, folder_times, queue, first = {}, [], ["/"], root
         while queue:
             path = queue.pop(0)
             listing = first if path == "/" else self.listing(share_hash, path)
             first = None
+            folder_times += [listing.get("created"), listing.get("modified")]
             for f in listing.get("files") or []:
                 if not f.get("hidden"):
                     files[path + f["name"]] = f
             for d in listing.get("folders") or []:
                 if not d.get("hidden"):
                     queue.append(f"{path}{d['name']}/")
-        return files
+        return files, folder_times
 
 
 # ---- R2 and Cloudflare -----------------------------------------------------------------------
@@ -287,10 +292,17 @@ def publish_share(share_hash, files, fb, storage, purger, record, dry):
 
     if todo:
         log.info("%s: copying previews of %d files", share_hash, len(todo))
+    started = last_report = time.monotonic()
+    copied = failed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=storage.s.parallel) as pool:
         for path, modified in pool.map(copy, todo):
+            if time.monotonic() - last_report >= 60:  # progress about once a minute
+                last_report = time.monotonic()
+                log.info("%s: %d of %d files copied", share_hash, copied + failed, len(todo))
             if modified is None:
+                failed += 1
                 continue
+            copied += 1
             if done.get(path):  # replaced: the old ?v= URLs may be cached
                 purger.add(preview_urls(storage, share_hash, path, done[path]))
             done[path] = modified
@@ -311,6 +323,9 @@ def publish_share(share_hash, files, fb, storage, purger, record, dry):
     storage.put(f"{share_hash}/manifest.json", json.dumps(manifest, separators=(",", ":")).encode(),
                 "application/json", "no-cache")
     purger.add([storage.url(f"{share_hash}/manifest.json")])
+    took = int(time.monotonic() - started)
+    log.info("%s: done, %d files copied%s in %d:%02d; %d files on R2", share_hash, copied,
+             f" ({failed} without preview, retried next run)" if failed else "", took // 60, took % 60, len(done))
     return {"previews": done, "fingerprint": record.get("fingerprint"), "publishedAt": manifest["publishedAt"]}
 
 
@@ -340,7 +355,8 @@ def run_once(s, dry):
     purger = Purger(s, state, dry)
     now = dt.datetime.now(dt.timezone.utc)
 
-    keep = set()
+    # Pass 1: decide what stays on R2 and what needs copying (listings only, quick).
+    keep, todo = set(), []
     for share in fb.shares():
         h = share.get("hash")
         if not h:
@@ -349,7 +365,7 @@ def run_once(s, dry):
         if why_not:
             continue
         try:
-            files = fb.walk(h)
+            files, folder_times = fb.walk(h)
         except urllib.error.HTTPError as e:
             log.warning("%s: can't read the share (%s), skipping this run", h, e.code)
             if h in published:
@@ -357,14 +373,16 @@ def run_once(s, dry):
             continue
         if files is None:
             continue  # single-file share: nothing to publish
-        times = [t for t in (parse_time(f.get("modified")) for f in files.values()) if t]
-        if not times:
+        # Latest activity: the newest file date or folder created/modified time.
+        stamps = [f.get("modified") for f in files.values()] + folder_times
+        times = [t for t in map(parse_time, stamps) if t]
+        if not files or not times:
             continue
         newest = max(times)
         if now - newest > dt.timedelta(days=s.max_age_days):
             continue  # an older gallery: stays on FileBrowser
         if now - newest < dt.timedelta(minutes=s.settle_minutes):
-            log.info("%s: newest file is only %d min old, waiting for the export to settle",
+            log.info("%s: latest change is only %d min old, waiting for the export to settle",
                      h, (now - newest).total_seconds() // 60)
             if h in published:
                 keep.add(h)
@@ -373,21 +391,30 @@ def run_once(s, dry):
         keep.add(h)
         fp = fingerprint(files)
         record = published.get(h, {})
-        if record.get("fingerprint") == fp:
-            continue  # nothing changed since the last run
-        log.info("%s: publishing %s (%d files)", h, share.get("path"), len(files))
-        new = publish_share(h, files, fb, storage, purger, record, dry)
-        new["fingerprint"] = fp
-        new["path"] = share.get("path")
-        published[h] = new
-        save_state(s.state_file, state, dry)
+        if record.get("fingerprint") != fp:
+            todo.append((h, share.get("path"), files, fp))
 
-    for h in [h for h in published if h not in keep]:
+    # Pass 2: removals first, so a deleted share or one that got a password leaves R2 right away,
+    # not after a long upload of another share.
+    removed = [h for h in published if h not in keep]
+    for h in removed:
         unpublish(h, storage, purger, published.pop(h), "no longer eligible")
         save_state(s.state_file, state, dry)
-
     purger.flush()
     save_state(s.state_file, state, dry)
+
+    # Pass 3: copy what's new or changed.
+    for h, path, files, fp in todo:
+        log.info("%s: publishing %s (%d files)", h, path, len(files))
+        new = publish_share(h, files, fb, storage, purger, published.get(h, {}), dry)
+        new["fingerprint"] = fp
+        new["path"] = path
+        published[h] = new
+        save_state(s.state_file, state, dry)
+    purger.flush()
+    save_state(s.state_file, state, dry)
+    # One line per run, so a quiet log still shows the job is alive.
+    log.info("run done: %d shares on R2, %d published, %d removed", len(published), len(todo), len(removed))
 
 
 # ---- State ------------------------------------------------------------------------------------

@@ -15,8 +15,10 @@ A share is published when **all** of these hold:
 - no password, and downloads allowed;
 - not expired;
 - FileBrowser's own random hash (no custom alias);
-- its newest file is less than `PUBLISH_MAX_AGE_DAYS` old (a recent export);
-- its newest file is more than `SETTLE_MINUTES` old (the export has finished).
+- its latest activity is less than `PUBLISH_MAX_AGE_DAYS` ago (a recent export). Latest activity
+  is the newest file date **or** the newest time a folder in the share was created or changed, so
+  an old shoot copied in today (files keep their original dates) still counts as recent;
+- its latest activity is more than `SETTLE_MINUTES` ago (the export or copy has finished).
 
 When a share stops qualifying (deleted, expired, password added, …), the publisher removes it from
 R2 on the next run, manifest first, and purges its URLs from Cloudflare's cache.
@@ -34,8 +36,8 @@ All settings are environment variables. Secrets live **only** on the server.
 | `R2_BUCKET` | `shp-delivery` | |
 | `R2_PUBLIC_BASE` | `https://dl.stefhartog.com` | |
 | `CF_ZONE_ID`, `CF_API_TOKEN` | | Zone ID of stefhartog.com and the Cache Purge token |
-| `PUBLISH_MAX_AGE_DAYS` | `30` | Only shares with a file newer than this |
-| `SETTLE_MINUTES` | `10` | Wait this long after the newest file before publishing |
+| `PUBLISH_MAX_AGE_DAYS` | `30` | Only shares with activity (file or folder change) newer than this |
+| `SETTLE_MINUTES` | `10` | Wait this long after the latest activity before publishing |
 | `INTERVAL_SECONDS` | `300` | Time between runs |
 | `PARALLEL_UPLOADS` | `4` | Previews copied at the same time |
 
@@ -73,7 +75,11 @@ Copy the new `publish.py` to `src/`, build again (step 2), and restart the conta
 
 ## Checks
 
-- Log: `publishing /ShpResults/... (N files)` then `copying previews of N files`.
+- Log: `publishing /ShpResults/... (N files)`, `copying previews of N files`, a progress line about
+  once a minute (`300 of 1925 files copied`), then `done, N files copied in m:ss`. Every run ends
+  with `run done: N shares on R2, N published, N removed`, so a quiet log still shows it's alive.
+- Removals run **before** uploads, so a deleted share (or one that got a password) leaves R2 on
+  the next run, even while a big new share is still uploading.
 - `https://dl.stefhartog.com/<shareHash>/manifest.json` opens and lists the files.
 - In the gallery (browser developer tools → Network), grid images come from `dl.stefhartog.com`.
 - Remove the share in FileBrowser: within one run the manifest is gone (404) and the log says
