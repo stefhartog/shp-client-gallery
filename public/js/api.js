@@ -64,8 +64,27 @@ export const getFileInfo = (hash, path) => getJson('/resources', { hash, path, m
 export const streamUrl = (hash, path, viewToken) =>
   apiUrl('/media/stream', { hash, file: path, viewToken });
 
-export const previewUrl = (hash, path, size) =>
-  apiUrl('/resources/preview', { hash, path, size, inline: 'true' });
+// Previews are cached by Cloudflare (see docs/DEPLOY.md, "Preview caching"), keyed by the full URL.
+// version: the file's "modified" from the listing. A re-exported photo gets a new URL, so no one
+// sees the old preview from the cache. FileBrowser ignores the extra parameter.
+// Password shares add private=1, and the Cloudflare rule never caches those: a cached copy would
+// be served to anyone with the URL, password or not.
+const privateShares = new Set();
+export const markPrivate = (hash) => privateShares.add(hash);
+
+const versionOf = (modified) => {
+  const t = Date.parse(modified || '');
+  return Number.isNaN(t) ? null : t.toString(36);
+};
+
+export const previewUrl = (hash, path, size, modified) => {
+  const v = versionOf(modified);
+  return apiUrl('/resources/preview', {
+    hash, path, size, inline: 'true',
+    ...(v ? { v } : {}),
+    ...(privateShares.has(hash) ? { private: '1' } : {}),
+  });
+};
 
 export const downloadUrl = (hash, path) => apiUrl('/resources/download', { hash, file: path });
 

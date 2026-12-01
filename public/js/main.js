@@ -1,5 +1,5 @@
 // Entry point: read the URL, load the share, pick the right screen.
-import { getShareInfo, getListing, getPassword, setPassword, clearPassword, isAdmin } from './api.js';
+import { getShareInfo, getListing, getPassword, setPassword, clearPassword, isAdmin, markPrivate } from './api.js';
 import { CONFIG } from './config.js';
 import { parseLocation } from './router.js';
 import { showLoading, showFolder, showPassword, showMessage } from './views.js';
@@ -54,6 +54,7 @@ async function render({ restore = false } = {}) {
     if (isAdmin(hash)) shareInfoCache.set(hash, { disableDownload: false, hasPassword: false });
     if (!shareInfoCache.has(hash)) shareInfoCache.set(hash, await getShareInfo(hash));
     const info = shareInfoCache.get(hash);
+    if (info.hasPassword) markPrivate(hash); // its previews must stay out of Cloudflare's cache
     if (stale()) return;
 
     // Password shares: just try. A client who already unlocked it (FileBrowser's cookie) gets in

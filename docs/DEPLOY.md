@@ -79,6 +79,45 @@ location ~ ^/public/share/(?<shp_hash>[A-Za-z0-9_-]+)(?<shp_rest>/.*)?$ {
 `proxy.conf` is NPM's own include that forwards to the host's normal target (FileBrowser), so
 `?original=1` behaves exactly like before. The gallery itself never uses `/public/share/`.
 
+## 4b. Cache previews in Cloudflare (optional, recommended)
+
+Public traffic to `files.stefhartog.com` goes through Cloudflare. By default Cloudflare passes
+every preview through to the home server (`cf-cache-status: DYNAMIC`), because FileBrowser marks
+them `Cache-Control: private`. One Cache Rule keeps repeat views off the home upload.
+
+Cloudflare dashboard → `stefhartog.com` → **Caching → Cache Rules → Create rule**:
+
+- **Rule name:** `Gallery previews`
+- **When incoming requests match…** → **Edit expression**:
+  ```
+  (http.request.uri.path eq "/public/api/resources/preview" and http.request.uri.query contains "v=" and not http.request.uri.query contains "private=1")
+  ```
+- **Cache eligibility:** Eligible for cache
+- **Edge TTL:** *Ignore cache-control header and use this TTL* → **30 days**
+  - If offered, **Status code TTL**: range `400`–`599` → **No cache**, so a failed preview is
+    never kept.
+- **Browser TTL:** leave as is (respect origin)
+- **Cache key:** leave the defaults. The **query string must stay in the key** (it holds the share
+  hash, the path, the size and the version), so don't turn on "Ignore query string".
+- Deploy.
+
+Why this is safe:
+
+- The gallery adds `v=<version>` to every preview URL (from the file's `modified` date). A
+  re-exported photo gets a new URL, so no one sees an old cached preview.
+- **Password shares** add `private=1`, and the rule above never caches those: a cached copy would
+  be served to anyone with the URL, password or not. Without the password, FileBrowser answers
+  401, which Cloudflare doesn't cache, so nothing leaks.
+- Admin mode uses `/api/...`, which the rule doesn't match.
+- Only the gallery's own preview URLs are cached: they're the ones with `v=`. FileBrowser's own
+  share pages (e.g. with `?original=1`) ask without it and are never cached, so a password
+  share opened there can't end up in the cache either. (`=` inside a file name is encoded as
+  `%3D`, so a name can't fake `v=`.)
+
+Check (from outside your home network, e.g. a phone on mobile data, or from this PC with
+`curl --resolve files.stefhartog.com:443:<a Cloudflare IP>`): load a gallery twice; the second
+time a preview's response headers show `cf-cache-status: HIT`.
+
 ## 5. Check
 
 - `https://files.stefhartog.com/gallery/<shareHash>` shows the gallery.

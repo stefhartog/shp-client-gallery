@@ -71,7 +71,7 @@ const COVER_DEPTH = 3;
 async function findCover(hash, folderPath, depth = COVER_DEPTH) {
   const listing = await getListing(hash, folderPath);
   const photo = (listing.files || []).filter((f) => mediaKind(f) === 'photo').sort(sortByName)[0];
-  if (photo) return `${folderPath}${photo.name}`;
+  if (photo) return { path: `${folderPath}${photo.name}`, modified: photo.modified };
   if (depth <= 1) return null;
   const sub = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName)[0];
   return sub ? findCover(hash, `${folderPath}${sub.name}/`, depth - 1) : null;
@@ -85,7 +85,7 @@ async function borrowCover(img, hash, folderPath) {
     if (cover && img.isConnected) {
       img.onerror = () => img.remove();
       img.onload = () => { img.style.visibility = ''; };
-      img.src = previewUrl(hash, cover, CONFIG.gridSize);
+      img.src = previewUrl(hash, cover.path, CONFIG.gridSize, cover.modified);
       return;
     }
   } catch { /* no cover then */ }
@@ -94,13 +94,13 @@ async function borrowCover(img, hash, folderPath) {
 
 // An album tile's picture: the cover chosen in admin mode if there is one, else FileBrowser's
 // folder preview (its first photo), else a photo borrowed from a subfolder, else the dark tile.
-function albumCover(hash, folderPath) {
+function albumCover(hash, folderPath, modified) {
   const img = h('img', { alt: '', loading: 'lazy', draggable: 'false' });
   const folderPreview = () => {
     // FileBrowser has no cover for a folder without photos of its own; borrow one from its
     // subfolders instead.
     img.onerror = () => borrowCover(img, hash, folderPath);
-    img.src = previewUrl(hash, folderPath, CONFIG.gridSize);
+    img.src = previewUrl(hash, folderPath, CONFIG.gridSize, modified); // changes when the folder does
   };
   getCover(hash, folderPath).then((name) => {
     if (!name) return folderPreview();
@@ -170,8 +170,8 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       kind,
       name: file.name,
       path: filePath,
-      gridSrc: previewUrl(hash, filePath, CONFIG.gridSize),
-      lightboxSrc: previewUrl(hash, filePath, CONFIG.lightboxSize), // for videos: the poster
+      gridSrc: previewUrl(hash, filePath, CONFIG.gridSize, file.modified),
+      lightboxSrc: previewUrl(hash, filePath, CONFIG.lightboxSize, file.modified), // for videos: the poster
       streamSrc: kind === 'video' ? streamUrl(hash, filePath, file.viewToken) : null,
       downloadHref: downloadUrl(hash, filePath),
     };
@@ -250,7 +250,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
         folders.map((folder) => {
           const folderPath = `${path}${folder.name}/`;
           const album = internalLink(folderHref(hash, folderPath), { class: 'album' },
-            albumCover(hash, folderPath),
+            albumCover(hash, folderPath, folder.modified),
             albumLabel(folder.name),
             admin && folder.isShared ? h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }) : null);
           if (admin) adminAlbumMenu(album, folderPath, folder.name);
