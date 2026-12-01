@@ -4,7 +4,7 @@
 // like the real thing, plus a few simple gesture icons. The download section is left out on
 // shares where downloads are switched off.
 import { CONFIG } from './config.js';
-import { h, icons } from './dom.js';
+import { h, icons, formatBytes } from './dom.js';
 import { isTouchDevice, platform, zipSteps } from './device.js';
 
 let context = { canDownload: true, inShare: false };
@@ -120,7 +120,11 @@ function content() {
         'Or press and hold a photo in the overview (right-click on a computer) and choose Download original.'),
       h('h3', {}, 'Several photos'),
       pic(btnSelect()),
-      steps('Tap Select at the top, tap the photos you want, then tap Download. They arrive as one zip file.'),
+      steps('Tap Select at the top, tap the photos you want, then tap Download.',
+        `Up to ${formatBytes(CONFIG.selectionMaxBytes)} at a time: the counter at the top shows how much you’ve picked.`,
+        platform() === 'ios'
+          ? 'Your iPhone loads them, then tap Save to Photos and choose Save Images: they go straight into Photos.'
+          : 'They download as separate photos, no zip file.'),
       h('h3', {}, 'Everything'),
       pic(btnDownloadAll()),
       steps('Download all gives you everything in this album as one zip file: a package with all the photos.',

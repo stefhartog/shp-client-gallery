@@ -404,7 +404,13 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 
 .actions-group { display: flex; align-items: center; gap: 8px; }
 .actions-group[hidden] { display: none; }
-.sel-count { font-size: 14px; white-space: nowrap; }
+.sel-count { display: flex; flex-direction: column; font-size: 14px; line-height: 1.2; white-space: nowrap; }
+.sel-size { color: var(--muted); font-size: 12px; }
+.sel-size.is-over { color: var(--danger); }
+.button.is-over { opacity: 0.4; }
+/* Loading a selection onto an iPhone before "Save to Photos" (js/savefiles.js). */
+.save-progress { height: 4px; margin: 4px 0 12px; border-radius: 2px; background: #262626; overflow: hidden; }
+.save-progress > span { display: block; width: 0; height: 100%; background: var(--accent); transition: width 0.2s; }
 /* Phones: "✕ · 3 selected · Flag · Download" doesn't fit next to the logo, so while selecting
    the logo steps aside. */
 @media (max-width: 480px) {

@@ -24,6 +24,11 @@ export const CONFIG = {
   // Name used on the send button and in the message ("Send to Stef").
   photographerName: 'Stef',
 
+  // Downloading a selection: separate files (no zip), at most this many bytes at a time. They come
+  // straight off the NAS, and on iPhone they're loaded into the phone first ("Save to Photos").
+  // Selecting more is fine (for flagging); only Download stops at this.
+  selectionMaxBytes: 100_000_000,
+
   // ---- Fast delivery from Cloudflare R2 (publisher/, R2-DELIVERY-PLAN.md) --------------------
   // Published shares have <deliveryBase>/<shareHash>/manifest.json; their previews then come from
   // R2. '' turns this off. The manifest gets deliveryTimeout ms; slower or missing means

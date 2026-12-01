@@ -80,7 +80,12 @@ URLs.
   (opens the help at Downloading). From 1 GB it always shows, with a warning that it's best on a
   computer with Wi-Fi. After tapping Download the steps stay on screen ("Downloading… Then:").
   On a computer there's no sheet.
-- **Next:** selections as up to 20 separate files (phase 3).
+- **Phase 3 (built): selections** download as separate files, never a zip, up to
+  `CONFIG.selectionMaxBytes` (100 MB: they come off the NAS). The selection bar shows the size
+  live ("34 of 100 MB"); selecting more is allowed for flagging, Download then says to deselect.
+  iPhone: the files are loaded, then "Save to Photos" opens the share sheet (Save Images / Save
+  Items into Photos); if that fails, they download one by one. Android and computers: separate
+  downloads one after another.
 - Known gap: between a share being removed and the next publisher run (5 minutes), its R2 files
   are still reachable with the link; the publisher then deletes them and purges Cloudflare's cache.
 
