@@ -74,8 +74,10 @@ All settings are environment variables. Secrets live **only** on the server.
 
 1. **Copy the files:** put `publish.py`, `requirements.txt` and `Dockerfile` in
    `/mnt/user/appdata/shp-publisher/src/`.
-2. **Build the image and make the data folder writable** (Unraid terminal). The container runs
-   as user 99:100 (`nobody:users`), so it can't write to a folder Docker created as root:
+2. **Build the image and make the data folder writable** (Unraid terminal). The image holds only
+   Python and boto3; the container reads `publish.py` from `src/` (mounted in step 4), so code
+   updates need no rebuild. The container runs as user 99:100 (`nobody:users`), so it can't write
+   to a folder Docker created as root:
    ```
    docker build -t shp-publisher /mnt/user/appdata/shp-publisher/src
    mkdir -p /mnt/user/appdata/shp-publisher/data
@@ -86,23 +88,34 @@ All settings are environment variables. Secrets live **only** on the server.
    docker run --rm --network proxynet \
      -e FB_URL=http://filebrowser:80 -e FB_TOKEN=... \
      -e R2_ENDPOINT=... -e R2_KEY_ID=... -e R2_SECRET=... \
+     -v /mnt/user/appdata/shp-publisher/src:/app/src:ro \
      -v /mnt/user/appdata/shp-publisher/data:/data \
-     shp-publisher python publish.py --dry-run
+     shp-publisher python /app/src/publish.py --dry-run
    ```
    It logs which shares it would publish. Check that `FB_URL` matches your FileBrowser
    container's name and port on `proxynet`.
 4. **Add the container** (Docker → Add Container):
    - Repository: `shp-publisher` (the local image from step 2)
    - Network: `proxynet`
+   - Path: container `/app/src` → host `/mnt/user/appdata/shp-publisher/src`, **Read Only**
+     (the code)
    - Path: container `/data` → host `/mnt/user/appdata/shp-publisher/data`
    - One variable per setting from the table above.
    - It runs on its own from then on; the log (container → Logs) shows one line per action.
 
 ## Updating
 
-Copy the new `publish.py` to `src/`, build again (step 2), then **recreate** the container:
-Docker tab → shp-publisher → Edit → Apply (no changes needed). A plain restart keeps running the
-old image. Check: `docker exec shp-publisher grep -c "run done" /app/publish.py` prints `1`, and
+Copy the new `publish.py` to `src/` and **restart** the container (Docker tab → shp-publisher →
+Restart, or `docker restart shp-publisher`). That's all: the container runs the `publish.py` in
+`src/`. A restart in the middle of an upload is fine; the next run does that share again (the
+leftover parts of the interrupted upload are cleared by R2's lifecycle rule).
+
+Only when `requirements.txt` or the `Dockerfile` changes: build again (step 2) and **recreate** the
+container (Edit → Apply, no changes needed), since a restart keeps the old image.
+
+**Moving from the old setup** (code built into the image, before 2026-12-01): copy all three files
+to `src/`, build again (step 2), then Edit the container, add the `/app/src` path from step 4
+(Read Only) and Apply. Check: `docker exec shp-publisher ls /app/src` lists `publish.py`, and
 each run ends with a `run done: …` line.
 
 ## Checks
