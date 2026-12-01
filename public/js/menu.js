@@ -2,27 +2,35 @@
 import { h } from './dom.js';
 
 let menu = null;
+let onCloseMenu = null;
 
-export function closeMenu() {
+// chosen: true when the menu closes because an item was picked (onClose can tell "dismissed").
+export function closeMenu(chosen = false) {
   menu?.remove();
   menu = null;
+  const onClose = onCloseMenu;
+  onCloseMenu = null;
+  onClose?.(chosen === true); // also called as an event listener (scroll), with an event
 }
 
 /**
  * title: shown at the top (the file name).
- * items: [{ label, icon, action }]
+ * items: [{ label, icon, action, disabled? }]
+ * onClose(chosen): optional, called once when the menu goes away.
  */
-export function openMenu({ title, items, x, y }) {
+export function openMenu({ title, items, x, y, onClose = null }) {
   closeMenu();
   if (!items.length) return;
+  onCloseMenu = onClose;
 
   menu = h('div', { class: 'menu', role: 'menu', 'aria-label': title },
     h('div', { class: 'menu-title' }, title),
-    items.map(({ label, icon, action }) =>
+    items.map(({ label, icon, action, disabled }) =>
       h('button', {
         type: 'button',
         role: 'menuitem',
-        onclick: () => { closeMenu(); action(); },
+        disabled: !!disabled,
+        onclick: () => { closeMenu(true); action(); },
       }, icon ? h('span', { html: icon }) : null, label)));
   document.body.append(menu);
 

@@ -85,7 +85,16 @@ URLs.
   live ("34 of 100 MB"); selecting more is allowed for flagging, Download then says to deselect.
   iPhone: the files are loaded, then "Save to Photos" opens the share sheet (Save Images / Save
   Items into Photos); if that fails, they download one by one. Android and computers: separate
-  downloads one after another.
+  downloads one after another. The limit is for several files at once: a single file always downloads.
+  On iPhone a single photo or video (lightbox, menu, selection of one) also goes through Save to
+  Photos; one over 100 MB downloads to the Files app instead, with a sheet that explains how to
+  save it to Photos from there (Share → Save Video).
+- **Hold and drag to select** (`js/grid.js`, `js/selection.js`): holding a photo selects it and
+  starts selection mode; keep holding and drag to select everything between the first photo and
+  the finger, with auto-scroll near the screen edges. No popup: Flag and Download are in the top
+  bar, as in Google Photos. A tap opens a photo. Admin mode only: lifting after a single hold opens
+  the menu with the admin items. Computers: right-click gives a menu (Flag, Download original,
+  Adjust selection), Shift-click selects a range while selecting.
 - Known gap: between a share being removed and the next publisher run (5 minutes), its R2 files
   are still reachable with the link; the publisher then deletes them and purges Cloudflare's cache.
 

@@ -3,7 +3,8 @@ import PhotoSwipe from '../vendor/photoswipe/photoswipe.esm.min.js';
 import { CONFIG } from './config.js';
 import { icons } from './dom.js';
 import { watchMenuGesture } from './gestures.js';
-import { openMenu, closeMenu, startDownload } from './menu.js';
+import { openMenu, closeMenu } from './menu.js';
+import { saveFiles } from './savefiles.js';
 import { isFlagged, toggleFlag } from './flags.js';
 
 // Right-click / long-press on the photo or video: a menu to flag it or download the original.
@@ -19,7 +20,7 @@ function setUpMenu(pswp, photos, hash, canDownload, extraItems) {
       y,
       items: [
         { label: flagged ? 'Unflag' : 'Flag for editing', icon: flagged ? icons.flagFilled : icons.flag, action: () => toggleFlag(hash, photo.path) },
-        canDownload && { label: 'Download original', icon: icons.download, action: () => startDownload(photo.downloadHref) },
+        canDownload && { label: 'Download original', icon: icons.download, action: () => saveFiles([photo]) },
         ...(extraItems ? extraItems(photo, x, y) : []),
       ].filter(Boolean),
     });
@@ -308,7 +309,7 @@ export function openLightbox({ photos, index, grid, hash, canDownload, extraItem
   actOnTouchRelease(pswp, {
     '.pswp__button--close': () => pswp.close(),
     '.pswp__button--flag-button': () => toggleFlag(hash, photos[pswp.currIndex].path),
-    '.pswp__button--download-button': () => startDownload(photos[pswp.currIndex].downloadHref),
+    '.pswp__button--download-button': () => saveFiles([photos[pswp.currIndex]]),
   });
   return pswp;
 }

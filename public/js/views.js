@@ -346,8 +346,12 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       // The grid reports clicks and menu gestures; the selection (created below) decides what
       // they mean.
       grid = createGrid(photos, {
-        onClick: (index) => selection.click(index),
+        onClick: (index, event) => selection.click(index, event),
         onMenu: (index, x, y) => selection.menu(index, x, y),
+        onHoldStart: (index) => selection.holdStart(index),
+        onDragTo: (index) => selection.dragTo(index),
+        onHoldEnd: (x, y) => selection.holdEnd(x, y),
+        onHoldCancel: () => selection.holdCancel(),
       });
     }
 

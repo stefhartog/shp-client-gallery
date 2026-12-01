@@ -52,16 +52,6 @@ function selectingBar() {
     context.canDownload ? btnDownload() : null);
 }
 
-function menuPic() {
-  const item = (icon, label) => h('div', { class: 'help-menu-item' }, h('span', { html: icon }), label);
-  return h('div', { class: 'help-menu' },
-    h('div', { class: 'help-menu-title' }, 'SHP04752.JPG'),
-    item(icons.expand, 'Open'),
-    item(icons.flag, 'Flag for editing'),
-    context.canDownload ? item(icons.download, 'Download original') : null,
-    item(icons.check, 'Select'));
-}
-
 function tilesPic() {
   // Three mini tiles: one selected, one flagged, one plain.
   const tile = (cls, inner) => h('span', { class: `help-tile ${cls}` }, inner);
@@ -117,10 +107,11 @@ function content() {
     context.canDownload && section('Downloading', 'Downloads are the full-resolution originals.',
       h('h3', {}, 'One photo'),
       steps('Open it and tap the download button at the top right.',
-        'Or press and hold a photo in the overview (right-click on a computer) and choose Download original.'),
+        'Or press and hold it in the overview, then tap Download at the top. On a computer: right-click it and choose Download original.'),
       h('h3', {}, 'Several photos'),
       pic(btnSelect()),
       steps('Tap Select at the top, tap the photos you want, then tap Download.',
+        'Quicker for a whole run: press and hold a photo, then drag up or down without letting go. Then tap Download.',
         `Up to ${formatBytes(CONFIG.selectionMaxBytes)} at a time: the counter at the top shows how much you’ve picked.`,
         platform() === 'ios'
           ? 'Your iPhone loads them, then tap Save to Photos and choose Save Images: they go straight into Photos.'
@@ -133,15 +124,14 @@ function content() {
       zipHelp(),
       platform() !== 'android' && h('p', { class: 'help-tip' },
         h('strong', {}, 'On iPhone: '),
-        'downloads go to the Files app (Downloads). To put a single photo in your Photos library, open it there, tap Share and choose Save Image.')),
+        `photos and selections go straight into Photos: tap Save to Photos, then Save Image(s). Zip files and big videos (over ${formatBytes(CONFIG.selectionMaxBytes)}) go to the Files app (Downloads); open a video there, tap Share and choose Save Video.`)),
 
     section('Flagging photos for editing',
       `Let ${who} know exactly which photos you’d like edited, without screenshots.`,
       pic(round(icons.flag), round(icons.flagFilled, 'help-flagged')),
       steps(
         'In the full-screen view, tap the flag (or press F on a computer). Tap it again to unflag.',
-        'Several at once: tap Select, tap the photos, then tap Flag.',
-        'Or press and hold a photo in the overview and choose Flag for editing.'),
+        'Several at once: tap Select, tap the photos, then tap Flag. Or press and hold a photo, drag over the others, then tap Flag.'),
       pic(selectingBar()),
       pic(tilesPic()),
       steps(
@@ -149,8 +139,12 @@ function content() {
         `Under the album title, tap “flagged” to see only your flagged photos. When you’re happy, tap Send to ${who}: your phone’s share menu opens with the list of file names (on a computer the list is copied, ready to paste into an email).`,
         'Your flags are kept on this phone or computer only.')),
 
-    section('Press and hold', 'Press and hold a photo in the overview (right-click on a computer) for a quick menu:',
-      pic(menuPic())),
+    section('Press and hold', 'Press and hold a photo in the overview: it gets selected, and Flag and Download appear at the top.',
+      pic(selectingBar()),
+      steps('Keep holding and drag up or down to select a whole run of photos.',
+        'Tap photos to add or remove them, then tap Flag or Download.',
+        'Tap ✕ at the top to stop selecting.',
+        'On a computer: right-click a photo for a quick menu. While selecting, Shift-click selects everything between two photos.')),
   ].filter(Boolean);
 }
 

@@ -641,16 +641,7 @@ body.help-open { overflow: hidden; } /* the gallery behind it doesn't scroll */
 }
 .help-tile .check-mini svg { width: 13px; height: 13px; }
 
-.help-menu {
-  min-width: 210px;
-  padding: 6px;
-  border: 1px solid #2a2a2a;
-  border-radius: 12px;
-  background: rgb(28 28 28);
-}
-.help-menu-title { padding: 6px 10px 8px; border-bottom: 1px solid #2a2a2a; margin-bottom: 4px; font-size: 12px; }
-.help-menu-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--text); font-size: 15px; }
-.help-menu-item svg { display: block; width: 18px; height: 18px; color: var(--muted); }
+.menu button:disabled { opacity: 0.45; cursor: default; }
 
 /* ---- No text selection where a long press opens a menu ------------------ */
 /* Android Chrome starts selecting text when the finger stays down: on the menu that pops up

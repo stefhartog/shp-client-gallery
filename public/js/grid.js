@@ -11,8 +11,6 @@
 // preview is the slow one), but sends no image, so it costs the client almost no data. When the
 // client scrolls down, the real requests come straight from FileBrowser's cache.
 
-import { watchMenuGesture } from './gestures.js';
-
 // Space between photos: the --gap set in gallery.css, so albums and photos are spaced alike.
 const GAP = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 4;
 const TARGET_ROW_HEIGHT = () => (window.innerWidth < 600 ? 170 : window.innerWidth < 1200 ? 240 : 280);
@@ -20,6 +18,12 @@ const PARALLEL_LOADS = 6;
 const BATCH = 24;               // how many more previews to fetch each time the end comes near
 const FALLBACK_RATIO = 2 / 3;   // used if a preview fails to load
 const PARALLEL_WARMUPS = 2;     // gentle on the server; these run in the background
+
+// Touch: hold a tile to select it, then drag to select a range (see "Hold and drag" below).
+const HOLD_MS = 450;
+const MOVE_TOLERANCE = 10;  // px a finger may drift during the hold before it counts as a scroll
+const DRAG_START = 24;      // px after the hold before it counts as a drag (a wobble isn't one)
+const EDGE = 70;            // px from the top or bottom of the screen where dragging auto-scrolls
 
 function formatDuration(seconds) {
   const total = Math.round(seconds); // round first, so 59.6 s reads 1:00, not 0:60
@@ -31,8 +35,12 @@ function formatDuration(seconds) {
 /**
  * items: [{ name, gridSrc, kind: 'photo'|'video', flagged?, width?, height?, duration? }]
  *        width/height are filled in here once the preview has loaded (the lightbox uses them).
- * handlers.onClick(index)          a normal tap / click
- * handlers.onMenu(index, x, y)     right-click or long-press
+ * handlers.onClick(index, event)   a normal tap / click (event.shiftKey: range on a computer)
+ * handlers.onMenu(index, x, y)     right-click (computers)
+ * handlers.onHoldStart(index)      touch: a tile was held down
+ * handlers.onDragTo(index)         touch: after a hold, the finger is now over this tile
+ * handlers.onHoldEnd(x, y)         touch: the finger lifted after a hold (with or without a drag)
+ * handlers.onHoldCancel()          touch: the browser took the gesture over (e.g. a scroll)
  */
 export function createGrid(items, handlers) {
   const grid = document.createElement('div');
@@ -56,6 +64,7 @@ export function createGrid(items, handlers) {
   const tiles = items.map((item, index) => {
     const tile = document.createElement('a');
     tile.className = item.kind === 'video' ? 'tile video' : 'tile';
+    tile.dataset.index = index;
     tile.href = item.gridSrc; // a real link for keyboard users; the click is intercepted
     tile.setAttribute('aria-label', `${item.kind === 'video' ? 'Video' : 'Photo'} ${index + 1}: ${item.name}`);
 
@@ -85,13 +94,107 @@ export function createGrid(items, handlers) {
     tile.append(check, flag);
     if (item.flagged) tile.classList.add('flagged');
 
-    const press = watchMenuGesture(tile, (x, y) => handlers.onMenu(index, x, y));
     tile.addEventListener('click', (e) => {
       e.preventDefault();
-      if (press.wasLongPress()) return; // the finger lifting after a long-press is not a tap
-      handlers.onClick(index);
+      if (suppressClick) { // the finger lifting after a hold is not a tap
+        suppressClick = false;
+        return;
+      }
+      handlers.onClick(index, e);
+    });
+    tile.addEventListener('contextmenu', (e) => {
+      e.preventDefault(); // also Android's own long-press menu: our hold handles touch
+      if (lastPointer !== 'touch') handlers.onMenu(index, e.clientX, e.clientY);
     });
     return tile;
+  });
+
+  // ---- Hold and drag (touch) ------------------------------------------------------------
+  // Hold a tile: it's selected (selection.js). Lift the finger: a menu for the selection. Or,
+  // after the hold, drag: everything between the first tile and the one under the finger gets
+  // selected, and near the screen's top or bottom edge the page scrolls along. A normal swipe
+  // still scrolls: only once the hold has fired do we stop the browser from scrolling.
+
+  let press = null;       // { index, x, y, lastX, lastY, timer, held, dragging }
+  let suppressClick = false;
+  let lastPointer = 'mouse';
+  let scrollFrame = null;
+
+  function endPress() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = null;
+  }
+
+  function dragTo() {
+    const el = document.elementFromPoint(press.lastX, press.lastY)?.closest('.tile');
+    if (el && rowsEl.contains(el)) handlers.onDragTo(Number(el.dataset.index));
+  }
+
+  function autoScroll() {
+    if (scrollFrame) return;
+    const step = () => {
+      scrollFrame = null;
+      if (!press?.dragging) return;
+      const y = press.lastY;
+      const bottom = window.innerHeight - EDGE;
+      const speed = y < EDGE ? -(EDGE - y) / 3 : y > bottom ? (y - bottom) / 3 : 0;
+      if (!speed) return;
+      window.scrollBy(0, speed);
+      dragTo(); // new tiles slide under the finger
+      scrollFrame = requestAnimationFrame(step);
+    };
+    scrollFrame = requestAnimationFrame(step);
+  }
+
+  rowsEl.addEventListener('pointerdown', (e) => {
+    lastPointer = e.pointerType;
+    suppressClick = false;
+    if (e.pointerType !== 'touch' || !e.isPrimary) return;
+    const tile = e.target.closest('.tile');
+    if (!tile) return;
+    endPress();
+    const index = Number(tile.dataset.index);
+    const p = { index, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, held: false, dragging: false };
+    p.timer = setTimeout(() => {
+      p.held = true;
+      suppressClick = true;
+      navigator.vibrate?.(10);
+      handlers.onHoldStart(index);
+    }, HOLD_MS);
+    press = p;
+  });
+  rowsEl.addEventListener('pointermove', (e) => {
+    if (!press || e.pointerType !== 'touch') return;
+    press.lastX = e.clientX;
+    press.lastY = e.clientY;
+    const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+    if (!press.held) {
+      if (moved > MOVE_TOLERANCE) endPress(); // a scroll or swipe, not a hold
+      return;
+    }
+    if (!press.dragging && moved > DRAG_START) press.dragging = true;
+    if (press.dragging) {
+      dragTo();
+      autoScroll();
+    }
+  });
+  // After the hold the finger belongs to us: no scrolling (needs a non-passive listener).
+  rowsEl.addEventListener('touchmove', (e) => {
+    if (press?.held && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  rowsEl.addEventListener('pointerup', (e) => {
+    if (!press || e.pointerType !== 'touch') return;
+    const { held } = press;
+    endPress();
+    if (held) handlers.onHoldEnd(e.clientX, e.clientY);
+  });
+  rowsEl.addEventListener('pointercancel', () => {
+    if (!press) return;
+    const { held } = press;
+    endPress();
+    if (held) handlers.onHoldCancel();
   });
 
   // ---- Loading previews in order --------------------------------------------------------

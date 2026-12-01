@@ -1,10 +1,14 @@
-// Downloading a selection: separate files, never a zip (they come off the NAS, hence the size
-// limit in CONFIG.selectionMaxBytes).
+// Downloading originals: a selection, or one photo or video (lightbox, menu). Separate files,
+// never a zip (they come off the NAS, hence the size limit in CONFIG.selectionMaxBytes for
+// several at once; a single file always downloads).
 //
 // iPhone: the files go into the phone's own share sheet, where "Save Images" (or "Save N Items")
 // puts them straight in Photos. That takes two taps: the files must be loaded first, and Safari
-// only opens the share sheet right after a tap. Everywhere else (Android, computers) the files
-// download one after another; Android's Photos app shows them under Downloads.
+// only opens the share sheet right after a tap. A single file over the limit is too big to load
+// into the phone first: it downloads to the Files app, with a short sheet saying how to get it
+// into Photos from there. Everywhere else (Android, computers) the files download one after
+// another; Android's Photos app shows them under Downloads.
+import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
 import { startDownload, showToast } from './menu.js';
 import { platform } from './device.js';
@@ -23,8 +27,11 @@ const canShareFiles = () =>
 /** items: [{ name, downloadHref, size }] in shooting order. */
 export function saveFiles(items) {
   if (!items.length) return;
-  if (canShareFiles()) shareSheet(items);
-  else downloadOneByOne(items);
+  const total = items.reduce((sum, i) => sum + (i.size || 0), 0);
+  if (!canShareFiles()) downloadOneByOne(items);
+  else if (total <= CONFIG.selectionMaxBytes) shareSheet(items);
+  else if (items.length === 1) filesSheet(items[0]);
+  else downloadOneByOne(items); // the selection doesn't allow this; just in case
 }
 
 function downloadOneByOne(items) {
@@ -44,6 +51,37 @@ function close() {
   sheet?.remove();
   sheet = null;
   document.body.classList.remove('help-open');
+}
+
+// iPhone, one big file: to the Files app, with the steps to get it into Photos.
+function filesSheet(item) {
+  close();
+  const video = typeOf(item.name).startsWith('video/');
+  const what = video ? 'video' : 'file';
+  const heading = h('h2', { id: 'save-title' }, `Download ${what}`, h('span', { class: 'size' }, formatBytes(item.size)));
+  const intro = h('p', {}, `This ${what} is too big to save straight to Photos, so it goes to the Files app. To get it into Photos from there:`);
+  const steps = h('ol', { class: 'zip-steps' },
+    h('li', {}, 'Open the Files app and go to Downloads.'),
+    h('li', {}, `Tap the ${what} to open it.`),
+    h('li', {}, `Tap Share (bottom left) and choose ${video ? 'Save Video' : 'Save to Files or Photos'}.`));
+  const cancel = h('button', { type: 'button', class: 'button secondary', onclick: close }, 'Cancel');
+  const go = h('button', { type: 'button', class: 'button' }, h('span', { html: icons.download }), 'Download');
+  go.addEventListener('click', () => {
+    startDownload(item.downloadHref);
+    // Keep the steps on screen: this is when they're needed.
+    heading.replaceChildren('Downloading…');
+    intro.replaceChildren('Keep this screen open until the download has finished. Then:');
+    cancel.remove();
+    go.replaceChildren('Done');
+    go.onclick = close;
+  }, { once: true });
+  sheet = h('div', {
+    class: 'zip-sheet-backdrop', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'save-title',
+    onclick: (e) => { if (e.target === sheet) close(); },
+  }, h('div', { class: 'zip-sheet' }, heading, intro, steps, h('div', { class: 'zip-buttons' }, cancel, go)));
+  document.body.append(sheet);
+  document.body.classList.add('help-open');
+  go.focus({ preventScroll: true });
 }
 
 async function shareSheet(items) {
