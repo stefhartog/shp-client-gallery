@@ -36,9 +36,10 @@ export const CONFIG = {
   // don't show in shares or their zips, but the gallery can still read this one by name.
   coverFile: '.cover.json',
   // Settings for new share links: what FileBrowser's own share form sends with nothing changed
-  // (captured 2026-11-30, see docs/API.md). Change here to change all new links.
+  // (captured 2026-11-30, see docs/API.md), except that links expire after 30 days.
+  // Change here to change all new links. expires: '' = never.
   adminShareDefaults: {
-    expires: '', unit: 'hours', password: '',
+    expires: '30', unit: 'days', password: '',
     disableAnonymous: false, disableDownload: false,
     allowModify: false, allowDelete: false, allowCreate: false, allowReplacements: false,
     maxBandwidth: 0, downloadsLimit: 0, quotaLimitBytes: 0, perUserDownloadLimit: false,

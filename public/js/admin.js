@@ -29,7 +29,10 @@ export async function shareLink(path, name, x = window.innerWidth / 2, y = 120) 
     if (isNew) share = await createShare(path);
     if (!share?.hash) throw new Error('No hash in the answer');
     const url = galleryLink(share.hash);
-    const what = `${isNew ? 'New link' : 'Link'}${share.hasPassword ? ' (with password)' : ''}`;
+    const until = share.expire
+      ? `, until ${new Date(share.expire * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+      : '';
+    const what = `${isNew ? 'New link' : 'Link'}${share.hasPassword ? ' (with password)' : ''}${until}`;
     try {
       await navigator.clipboard.writeText(url);
       showToast(`${what} copied`);

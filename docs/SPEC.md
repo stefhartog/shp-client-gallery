@@ -42,7 +42,7 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
 - **Admin mode** (`/gallery/admin`, Stef only): browses the whole FileBrowser source with Stef's
   own FileBrowser login (the browser's login cookie, same origin), and adds "Share link" to the
   album and photo menus and the folder's top bar. It copies an existing working link, or creates
-  one with the same settings as FileBrowser's share form. Without that login FileBrowser refuses
+  one with the same settings as FileBrowser's share form, except that new links expire after 30 days. Without that login FileBrowser refuses
   every admin request, so clients can't use it. No backend, no token in the code.
 - **Album covers** (admin mode): "Use as album cover" on a photo or video in the menu. Stored as a
   hidden `.cover.json` (`{"cover": "<file name>"}`) in that folder; album tiles use it for

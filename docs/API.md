@@ -241,7 +241,8 @@ Captured from the FileBrowser UI with nothing changed in the form. Sending this 
 
 The UI also sends a `sessionId` header (its live-update channel); not needed: the gallery's
 `POST` works without it. The `POST` answers with the new share object (`hash`, `path`, settings).
-Not tested yet: whether `expires`/`unit` take e.g. `"30"`/`"days"`.
+`expires: "30", unit: "days"` works (tested 2026-12-01: `expire` came back exactly 30 days
+ahead). Admin mode uses that for new links (`adminShareDefaults` in config.js).
 
 ## Writing a small file (album covers)
 
