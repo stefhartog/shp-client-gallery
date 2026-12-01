@@ -223,7 +223,7 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 .album {
   position: relative;
   display: block;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 2 / 3;
   margin: 12px 12px 0 0;
   border-radius: var(--radius);
   text-decoration: none;
@@ -236,7 +236,8 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* Portraits are taller than the 4:5 tile: crop only from the bottom, never through a head.
+  /* The tile is 2:3, like most portraits, so those show uncropped. Anything taller is cropped
+     only from the bottom, never through a head.
      (Landscape photos are still cropped evenly left and right.) */
   object-position: 50% 0;
   border-radius: var(--radius);
