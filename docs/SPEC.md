@@ -30,8 +30,13 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
 7. **Branding.** SH monogram, dark theme, a clean typeface, the client folder name as the title.
 7b. **First visit** (`js/welcome.js`): once per device, a small note under the logo with an arrow
    to it: "Welcome to your gallery! Tap the logo at any time for a short guide to viewing,
-   downloading and flagging." It fades away after 2 seconds (or when the logo is tapped); the
+   downloading and flagging." It fades away after 4 seconds (or when the logo is tapped); the
    logo pulses gently meanwhile. Never in admin mode.
+7c. **Expiry** (root folder only, not in admin mode): the line under the title ends with
+   "Expires in 12 days" ("today"/"tomorrow" at the end; the exact date on hover), brighter in
+   the last week. FileBrowser's public API doesn't give the expiry, so it comes
+   from the R2 manifest (`expire`, written by the publisher). A share that isn't on R2 yet, or
+   never expires, shows no expiry.
 8. **States.** Loading skeletons, an empty folder message, and clear messages for an expired or
    invalid share and a wrong password.
 

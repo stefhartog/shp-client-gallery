@@ -108,6 +108,9 @@ each run ends with a `run done: …` line.
   once a minute (`300 of 1925 files copied`), `building N zips`, one line per zip
   (`zip 2026_05_26_Blaze - Jeans.zip: 7 files, 12 MB, in 0:03`), then `done in m:ss`. Every run ends
   with `run done: N shares on R2, N published, N removed`, so a quiet log still shows it's alive.
+- Each manifest carries the share link's expiry (`"expire"`, Unix seconds, `0` = never) for the
+  gallery's "Expires in N days" line. Change the expiry in FileBrowser and the next run rewrites
+  just the manifest (`<hash>: expiry now 2027-03-01 21:07 UTC`); nothing is copied again.
 - Removals run **before** uploads, so a deleted share (or one that got a password) leaves R2 on
   the next run, even while a big new share is still uploading.
 - `https://dl.stefhartog.com/<shareHash>/manifest.json` opens and lists the files.

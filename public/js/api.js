@@ -126,6 +126,14 @@ export const previewUrl = (hash, path, size, modified) => {
   return fbPreviewUrl(hash, path, size, modified);
 };
 
+// When the share link expires, as a Date, or null (never, or not known). FileBrowser's public
+// share API doesn't say; the publisher copies it into the manifest. So a share that isn't on R2
+// (yet) shows no expiry.
+export function shareExpiry(hash) {
+  const expire = deliveries.get(hash)?.expire;
+  return expire > 0 ? new Date(expire * 1000) : null;
+}
+
 // "Download all" from R2: the zips of this folder and of every folder below it (one zip per folder,
 // each file in exactly one zip), as [{ url, name, size, files, folder, part, parts }] in folder
 // order. null when the share has no zips on R2 (yet): then FileBrowser's zip as before.

@@ -314,7 +314,7 @@ def eligible(share, now):
     return None
 
 
-def publish_share(share_hash, share_name, files, fb, storage, purger, record, s, dry):
+def publish_share(share_hash, share_name, expire, files, fb, storage, purger, record, s, dry):
     """Copy new/changed previews and zips, remove gone ones, write the manifest. Returns the new
     record. "zipsComplete" false means some zip failed; the next run tries those again."""
     started = time.monotonic()
@@ -329,12 +329,12 @@ def publish_share(share_hash, share_name, files, fb, storage, purger, record, s,
                      sum(len(split_parts(items, s.zip_part_bytes)) for _, items, _ in todo))
         todo = []
     if todo or stale:
-        write_manifest(share_hash, storage, purger, done, None)
+        write_manifest(share_hash, storage, purger, done, None, expire)
     zips, complete = dict(keep), True
     if todo:
         built, complete = build_zips(share_hash, share_name, todo, fb, storage, s)
         zips.update(built)
-    published_at = write_manifest(share_hash, storage, purger, done, zips if complete else None)
+    published_at = write_manifest(share_hash, storage, purger, done, zips if complete else None, expire)
     live = {p["key"] for z in zips.values() for p in z["parts"]}
     stale = [p for p in stale if p["key"] not in live]  # a rebuild with the same content keeps its key
     if stale:  # only now: the new manifest no longer points at them
@@ -345,7 +345,7 @@ def publish_share(share_hash, share_name, files, fb, storage, purger, record, s,
     log.info("%s: done in %d:%02d; %d previews%s on R2", share_hash, took // 60, took % 60, len(done),
              f", {sum(len(z['parts']) for z in zips.values())} zips" if zips else "")
     return {"previews": done, "zips": zips, "zipsComplete": complete, "zipPartBytes": s.zip_part_bytes,
-            "publishedAt": published_at}
+            "publishedAt": published_at, "expire": expire}
 
 
 def zips_out_of_date(record, s):
@@ -356,13 +356,16 @@ def zips_out_of_date(record, s):
     return not record.get("zipsComplete") or record.get("zipPartBytes") != s.zip_part_bytes
 
 
-def write_manifest(share_hash, storage, purger, previews, zips):
-    """<hash>/manifest.json: what the gallery may take from R2. Returns its publishedAt."""
+def write_manifest(share_hash, storage, purger, previews, zips, expire):
+    """<hash>/manifest.json: what the gallery may take from R2. Returns its publishedAt.
+    expire: the share link's expiry (Unix seconds, 0 = never), for the gallery's "Expires in N days"
+    line: the public share API doesn't tell the gallery when a link expires."""
     manifest = {
         "version": MANIFEST_VERSION,
         "hash": share_hash,
         "publishedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "base": f"{storage.s.public_base}/{share_hash}/",
+        "expire": expire,
         "previews": {"sizes": list(PREVIEW_SIZES), "files": previews},
     }
     if zips:
@@ -551,6 +554,12 @@ def unpublish(share_hash, storage, purger, record, reason):
     purger.add(zip_url(storage, p["key"]) for z in record.get("zips", {}).values() for p in z["parts"])
 
 
+def expiry_text(expire):
+    if not expire:
+        return "never"
+    return dt.datetime.fromtimestamp(expire, dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
 def fingerprint(files):
     h = hashlib.sha256()
     for p in sorted(files):
@@ -568,7 +577,7 @@ def run_once(s, dry):
     now = dt.datetime.now(dt.timezone.utc)
 
     # Pass 1: decide what stays on R2 and what needs copying (listings only, quick).
-    keep, todo = set(), []
+    keep, todo, new_expiry = set(), [], []
     for share in fb.shares():
         h = share.get("hash")
         if not h:
@@ -602,8 +611,11 @@ def run_once(s, dry):
         keep.add(h)
         fp = fingerprint(files)
         record = published.get(h, {})
+        expire = int(share.get("expire") or 0)
         if record.get("fingerprint") != fp or zips_out_of_date(record, s):
-            todo.append((h, share.get("path"), files, fp))
+            todo.append((h, share.get("path"), expire, files, fp))
+        elif record.get("expire") != expire:
+            new_expiry.append((h, expire))
 
     # Pass 2: removals first, so a deleted share or one that got a password leaves R2 right away,
     # not after a long upload of another share.
@@ -614,11 +626,21 @@ def run_once(s, dry):
     purger.flush()
     save_state(s.state_file, state, dry)
 
+    # Expiry changed, files didn't: rewrite the manifest only (quick, before the long copies).
+    for h, expire in new_expiry:
+        record = published[h]
+        record["publishedAt"] = write_manifest(h, storage, purger, record.get("previews", {}),
+                                               record.get("zips") if record.get("zipsComplete") else None,
+                                               expire)
+        record["expire"] = expire
+        log.info("%s: expiry now %s", h, expiry_text(expire))
+        save_state(s.state_file, state, dry)
+
     # Pass 3: copy what's new or changed.
-    for h, path, files, fp in todo:
+    for h, path, expire, files, fp in todo:
         log.info("%s: publishing %s (%d files)", h, path, len(files))
         share_name = (path or "").rstrip("/").rsplit("/", 1)[-1] or "Gallery"
-        new = publish_share(h, share_name, files, fb, storage, purger, published.get(h, {}), s, dry)
+        new = publish_share(h, share_name, expire, files, fb, storage, purger, published.get(h, {}), s, dry)
         new["fingerprint"] = fp
         new["path"] = path
         published[h] = new

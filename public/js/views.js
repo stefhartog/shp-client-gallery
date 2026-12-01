@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, downloadUrl, zipUrl, deliveryZips, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
+import { previewUrl, fbPreviewUrl, downloadUrl, zipUrl, deliveryZips, shareExpiry, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -49,6 +49,19 @@ function internalLink(href, attrs, ...children) {
     },
   }, ...children);
 }
+
+// "Expires in 12 days" (the exact date and time on hover). The last week stands out a little, so
+// nobody misses it. null when the link never expires (or we don't know).
+function expiryText(date) {
+  if (!date) return null;
+  const days = Math.floor((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
+  const when = days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+  return h('span', {
+    class: `meta-expiry${days < 7 ? ' is-soon' : ''}`,
+    title: `Available until ${date.toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })}`,
+  }, `Expires ${when}`);
+}
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 const sortByName = (a, b) =>
   a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
@@ -220,6 +233,10 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       if (folders.length) parts.push(plural(folders.length, 'album'));
       if (photoCount) parts.push(plural(photoCount, 'photo'));
       if (videoCount) parts.push(plural(videoCount, 'video'));
+      if (isRoot && !admin) {
+        const until = expiryText(shareExpiry(hash));
+        if (until) parts.push(until);
+      }
       const n = flaggedHere();
       if (n) {
         parts.push(h('span', {}, flagIcon(),
