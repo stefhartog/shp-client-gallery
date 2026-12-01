@@ -13,7 +13,8 @@
 
 import { watchMenuGesture } from './gestures.js';
 
-const GAP = () => (window.innerWidth < 700 ? 4 : 8);
+// Space between photos: the --gap set in gallery.css, so albums and photos are spaced alike.
+const GAP = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 4;
 const TARGET_ROW_HEIGHT = () => (window.innerWidth < 600 ? 170 : window.innerWidth < 1200 ? 240 : 280);
 const PARALLEL_LOADS = 6;
 const BATCH = 24;               // how many more previews to fetch each time the end comes near
@@ -21,8 +22,9 @@ const FALLBACK_RATIO = 2 / 3;   // used if a preview fails to load
 const PARALLEL_WARMUPS = 2;     // gentle on the server; these run in the background
 
 function formatDuration(seconds) {
-  const m = Math.floor(seconds / 60);
-  const s = Math.round(seconds % 60);
+  const total = Math.round(seconds); // round first, so 59.6 s reads 1:00, not 0:60
+  const m = Math.floor(total / 60);
+  const s = total % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 

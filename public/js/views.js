@@ -308,6 +308,16 @@ export function showFolder({ hash, path, listing, info, rootName }) {
     }
   }
 
+  // Admin: "Share link" and the album cover in the photo menus (grid and lightbox).
+  const adminPhotoItems = admin
+    ? (photo, x, y) => [
+        { label: 'Share link', icon: icons.link, action: () => shareLink(photo.path, photo.name, x, y) },
+        !single && (photo.name === cover
+          ? { label: 'Remove as album cover', icon: icons.image, action: () => chooseCover(null) }
+          : { label: 'Use as album cover', icon: icons.image, action: () => chooseCover(photo.name) }),
+      ].filter(Boolean)
+    : null;
+
   let grid = null;
   let selection = null;
   let view = 'all';
@@ -377,18 +387,10 @@ export function showFolder({ hash, path, listing, info, rootName }) {
         grid: thisGrid,
         hash,
         canDownload,
-        // Admin: "Share link" and the album cover in the photo menu too.
-        extraItems: admin
-          ? (photo, x, y) => [
-              { label: 'Share link', icon: icons.link, action: () => shareLink(photo.path, photo.name, x, y) },
-              !single && (photo.name === cover
-                ? { label: 'Remove as album cover', icon: icons.image, action: () => chooseCover(null) }
-                : { label: 'Use as album cover', icon: icons.image, action: () => chooseCover(photo.name) }),
-            ].filter(Boolean)
-          : null,
+        extraItems: adminPhotoItems,
         actionsEl: actions(),
         normalActions,
-        onOpen: (index) => openLightbox({ photos: shown, index, grid: thisGrid, hash, canDownload }),
+        onOpen: (index) => openLightbox({ photos: shown, index, grid: thisGrid, hash, canDownload, extraItems: adminPhotoItems }),
       });
       if (videoCount) loadDurations(hash, shown, thisGrid);
     }

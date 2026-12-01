@@ -10,7 +10,29 @@ const rootNames = new Map();      // hash → name of the share's top folder
 let rendered = { hash: null, path: null };
 let renderId = 0;                 // ignores answers to requests the user has already moved on from
 
-async function render() {
+// Back/forward should return to where the folder was scrolled; the gallery does that itself
+// (the browser can't: the page is drawn after the folder has loaded).
+history.scrollRestoration = 'manual';
+
+// Scroll to y once the page is tall enough. Photo rows are added as their previews load, so a
+// deep position may only exist after a moment. Gives up after a few seconds, or as soon as the
+// visitor scrolls themselves.
+function restoreScroll(y) {
+  if (!y) { window.scrollTo(0, 0); return; }
+  const until = Date.now() + 4000;
+  let userScrolled = false;
+  const stop = () => { userScrolled = true; };
+  window.addEventListener('wheel', stop, { once: true, passive: true });
+  window.addEventListener('touchstart', stop, { once: true, passive: true });
+  const attempt = () => {
+    if (userScrolled) return;
+    window.scrollTo(0, y);
+    if (Math.abs(window.scrollY - y) > 2 && Date.now() < until) requestAnimationFrame(attempt);
+  };
+  attempt();
+}
+
+async function render({ restore = false } = {}) {
   const { hash, path } = parseLocation();
   const id = ++renderId;
   const stale = () => id !== renderId;
@@ -43,7 +65,7 @@ async function render() {
 
     showFolder({ hash, path, listing, info, rootName: rootNames.get(hash) });
     rendered = { hash, path };
-    window.scrollTo(0, 0);
+    restoreScroll(restore ? history.state?.scrollY : 0);
   } catch (err) {
     if (stale()) return;
     rendered = { hash, path };
@@ -95,7 +117,7 @@ function handleError(err, hash, path) {
 // must not reload the folder, so only re-render when the location actually changed.
 window.addEventListener('popstate', () => {
   const { hash, path } = parseLocation();
-  if (hash !== rendered.hash || path !== rendered.path) render();
+  if (hash !== rendered.hash || path !== rendered.path) render({ restore: true });
 });
 window.addEventListener('gallery:navigate', () => render());
 

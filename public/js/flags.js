@@ -5,17 +5,38 @@ import { CONFIG } from './config.js';
 
 const key = (hash) => `flags:${hash}`;
 
+// Read from storage once per share and kept in memory: a big folder checks every photo on each
+// change, and reading the stored list each time made that slow with hundreds of photos.
+const cache = new Map(); // hash → Set of paths
+
 function load(hash) {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(key(hash)) || '[]'));
-  } catch {
-    return new Set();
+  if (!cache.has(hash)) {
+    let set;
+    try {
+      set = new Set(JSON.parse(localStorage.getItem(key(hash)) || '[]'));
+    } catch {
+      set = new Set();
+    }
+    cache.set(hash, set);
   }
+  return cache.get(hash);
 }
 
+// Another tab of the gallery changed the flags: read them again next time.
+window.addEventListener('storage', (e) => {
+  if (e.key?.startsWith('flags:')) {
+    const hash = e.key.slice('flags:'.length);
+    cache.delete(hash);
+    window.dispatchEvent(new CustomEvent('flags:change', { detail: { hash } }));
+  }
+});
+
 function save(hash, set) {
-  if (set.size) localStorage.setItem(key(hash), JSON.stringify([...set]));
-  else localStorage.removeItem(key(hash));
+  cache.set(hash, set);
+  try {
+    if (set.size) localStorage.setItem(key(hash), JSON.stringify([...set]));
+    else localStorage.removeItem(key(hash));
+  } catch { /* storage full or blocked: the flags still work until the page is closed */ }
   window.dispatchEvent(new CustomEvent('flags:change', { detail: { hash } }));
 }
 

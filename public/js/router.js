@@ -23,6 +23,8 @@ export function parentPath(path) {
 }
 
 export function navigate(href) {
+  // Remember where the page was scrolled, so Back can return there (main.js).
+  history.replaceState({ ...history.state, scrollY: window.scrollY }, '');
   history.pushState({}, '', href);
   window.dispatchEvent(new Event('gallery:navigate'));
 }

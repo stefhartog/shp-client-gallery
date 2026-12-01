@@ -8,7 +8,7 @@ import { isFlagged, toggleFlag } from './flags.js';
 
 // Right-click / long-press on the photo or video: a menu to flag it or download the original.
 // It also replaces the browser's own "Save image" menu.
-function setUpMenu(pswp, photos, hash, canDownload) {
+function setUpMenu(pswp, photos, hash, canDownload, extraItems) {
   const onMedia = (target) => !!target.closest?.('.pswp__img, .pswp__video video');
   const press = watchMenuGesture(pswp.element, (x, y) => {
     const photo = photos[pswp.currIndex];
@@ -20,6 +20,7 @@ function setUpMenu(pswp, photos, hash, canDownload) {
       items: [
         { label: flagged ? 'Unflag' : 'Flag for editing', icon: flagged ? icons.flagFilled : icons.flag, action: () => toggleFlag(hash, photo.path) },
         canDownload && { label: 'Download original', icon: icons.download, action: () => startDownload(photo.downloadHref) },
+        ...(extraItems ? extraItems(photo, x, y) : []),
       ].filter(Boolean),
     });
   }, onMedia);
@@ -157,7 +158,7 @@ function setUpVideo(pswp) {
  * photos: [{ kind, name, gridSrc, lightboxSrc, streamSrc?, downloadHref, width?, height? }]
  * grid: the element from createGrid (for the open/close zoom animation)
  */
-export function openLightbox({ photos, index, grid, hash, canDownload }) {
+export function openLightbox({ photos, index, grid, hash, canDownload, extraItems = null }) {
   const pswp = new PhotoSwipe({
     dataSource: photos,
     index,
@@ -295,7 +296,7 @@ export function openLightbox({ photos, index, grid, hash, canDownload }) {
   });
 
   pswp.init();
-  setUpMenu(pswp, photos, hash, canDownload); // needs pswp.element, which init() creates
+  setUpMenu(pswp, photos, hash, canDownload, extraItems); // needs pswp.element, which init() creates
   settleBeforeButtonTaps(pswp);
   actOnTouchRelease(pswp, {
     '.pswp__button--close': () => pswp.close(),
