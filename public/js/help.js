@@ -5,6 +5,7 @@
 // shares where downloads are switched off.
 import { CONFIG } from './config.js';
 import { h, icons } from './dom.js';
+import { isTouchDevice, platform, zipSteps } from './device.js';
 
 let context = { canDownload: true, inShare: false };
 
@@ -70,10 +71,22 @@ function tilesPic() {
     tile('is-selected', h('span', { class: 'check-mini', html: icons.check })));
 }
 
+// What to do with a zip: this phone's steps, or a computer's.
+function zipHelp() {
+  if (!isTouchDevice()) {
+    return [h('h3', {}, 'Unpacking a zip file'),
+      steps('On a computer, double-click the zip file (in your Downloads folder) to unpack it.',
+        'On iPhone: open it in the Files app and tap it. On Android: open it in the Files app and choose Extract.')];
+  }
+  const { title, steps: list } = zipSteps();
+  return [h('h3', {}, title.replace(/:$/, '')), h('ol', { class: 'help-steps' }, list.map((t) => h('li', {}, t)))];
+}
+
 // ---- The panel -------------------------------------------------------------------------------
 
 function section(title, intro, ...rest) {
-  return h('section', { class: 'help-section' },
+  // id "downloading" etc., so openHelp('downloading') can jump straight to it.
+  return h('section', { class: 'help-section', id: `help-${title.split(' ')[0].toLowerCase()}` },
     h('h2', {}, title),
     intro ? h('p', {}, intro) : null,
     ...rest);
@@ -110,10 +123,13 @@ function content() {
       steps('Tap Select at the top, tap the photos you want, then tap Download. They arrive as one zip file.'),
       h('h3', {}, 'Everything'),
       pic(btnDownloadAll()),
-      steps('Download all gives you this whole album as a zip file. An album with folders inside may come as a few zip files, one per folder: pick one, or get them all one after another. Large albums can take a while, so use Wi-Fi if you can.'),
-      h('p', { class: 'help-tip' },
+      steps('Download all gives you everything in this album as one zip file: a package with all the photos.',
+        'In a gallery with several albums, you choose which album to download.',
+        'Large downloads (videos especially) are best on a computer with Wi-Fi.'),
+      zipHelp(),
+      platform() !== 'android' && h('p', { class: 'help-tip' },
         h('strong', {}, 'On iPhone: '),
-        'downloads go to the Files app (Downloads). To put a photo in your Photos library, open it there, tap Share and choose Save Image. Tap a zip file to unpack it.')),
+        'downloads go to the Files app (Downloads). To put a single photo in your Photos library, open it there, tap Share and choose Save Image.')),
 
     section('Flagging photos for editing',
       `Let ${who} know exactly which photos you’d like edited, without screenshots.`,
@@ -147,7 +163,8 @@ function onPopState() {
   closeHelp();
 }
 
-export function openHelp() {
+/** sectionId: optional, e.g. 'downloading', to open the help at that section. */
+export function openHelp(sectionId) {
   if (panel) return;
   lastFocus = document.activeElement;
   const closeBtn = h('button', { type: 'button', class: 'icon-button help-close', 'aria-label': 'Close help', html: icons.close, onclick: () => closeHelp() });
@@ -174,6 +191,7 @@ export function openHelp() {
   history.pushState({ help: true }, '');
   window.addEventListener('popstate', onPopState);
   closeBtn.focus({ preventScroll: true });
+  if (typeof sectionId === 'string') panel.querySelector(`#help-${sectionId}`)?.scrollIntoView();
 }
 
 export function closeHelp() {

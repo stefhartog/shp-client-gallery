@@ -49,6 +49,8 @@ FileBrowser domain to it. Updating = copy the contents of `public/` to the serve
 | `public/js/gestures.js` | Right-click and long-press detection (iOS has no native long-press event). |
 | `public/js/menu.js` | The small pop-up menu and the short messages (toasts), shared by the grid and the lightbox. |
 | `public/js/help.js` | "How this gallery works" panel, opened from the logo; pictures use the real buttons. |
+| `public/js/zipsheet.js` | On phones, the sheet before a zip download: what a zip is, this phone's steps afterwards, a warning from 1 GB. |
+| `public/js/device.js` | Phone or computer, iPhone or Android, and the per-phone zip steps (shared by the zip sheet and the help). |
 | `public/js/admin.js` | Admin mode (`/gallery/admin`): "Share link" for folders and files, on Stef's FileBrowser login. |
 | `public/js/names.js` | Folder names for display: "2025_03_12_Anna_Studio" → "Anna Studio" + "12 March 2025". |
 | `public/js/flags.js` | Photos flagged for editing (kept on the client's device) and the list for "Send to Stef". |

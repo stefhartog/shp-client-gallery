@@ -68,11 +68,18 @@ URLs.
   preview from `dl.stefhartog.com` when the file's `modified` still matches; otherwise, or if the
   R2 image fails, FileBrowser's. Password, no-download, expired, custom-alias and older shares
   are never published.
-- **Phase 2 (built):** "Download all" zips, one per folder with only that folder's own files
-  (split into parts above `ZIP_PART_GB`). The manifest's `zips` section lists them per folder,
+- **Phase 2 (built):** "Download all" zips, one per folder with only that folder's own files,
+  never split by default (`ZIP_PART_GB=0`). The manifest's `zips` section lists them per folder,
   and only once all are up. "Download all" in a folder uses its zips and those of every folder
-  below it: one zip is a plain link, several open a menu ("All, one after another", or each zip).
-  No `zips` section: FileBrowser's zip as before.
+  below it: one zip is a plain link, several open a "Which album?" menu (on a computer also "All,
+  one after another"). No `zips` section: FileBrowser's zip as before.
+- **Zip sheet on phones** (`js/zipsheet.js`, `js/device.js`): every zip download on a touch device
+  (Download all, an album from the menu, a selection) first shows a short sheet: what a zip is,
+  this phone's own steps afterwards (iPhone: Files → tap the zip → Select All → Save Images;
+  Android: Extract), "only want a few? use Select", "Don't show this again" and "More help"
+  (opens the help at Downloading). From 1 GB it always shows, with a warning that it's best on a
+  computer with Wi-Fi. After tapping Download the steps stay on screen ("Downloading… Then:").
+  On a computer there's no sheet.
 - **Next:** selections as up to 20 separate files (phase 3).
 - Known gap: between a share being removed and the next publisher run (5 minutes), its R2 files
   are still reachable with the link; the publisher then deletes them and purges Cloudflare's cache.

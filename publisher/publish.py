@@ -11,8 +11,8 @@ What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
      so hidden files like .cover.json are left out and the "modified" values match exactly).
   4. Copies FileBrowser's large (640 px) and xlarge (1024 px) preview of every photo and video to
      R2, only for files that are new or changed, and deletes previews of files that are gone.
-  5. Builds one uncompressed zip per folder (only that folder's own files, split into parts above
-     ZIP_PART_GB) from the originals, and uploads them. A folder's zip is only rebuilt when its
+  5. Builds one uncompressed zip per folder (only that folder's own files; never split unless
+     ZIP_PART_GB is set) from the originals, and uploads them. A folder's zip is only rebuilt when its
      own files change.
   6. Writes <hash>/manifest.json last: its presence tells the gallery the previews are ready; its
      "zips" section appears once every folder's zip is up.
@@ -76,7 +76,8 @@ class Settings:
         self.parallel = int(env("PARALLEL_UPLOADS", "4"))
         self.state_file = env("STATE_FILE", "/data/state.json")
         self.zips = env("ZIPS", "on").lower() not in ("0", "off", "false", "no")
-        self.zip_part_bytes = int(float(env("ZIP_PART_GB", "2")) * 1024 ** 3)
+        part_gb = float(env("ZIP_PART_GB", "0"))  # 0 = never split: one zip per folder, however big
+        self.zip_part_bytes = int(part_gb * 1024 ** 3) if part_gb > 0 else 1 << 62
         self.upload_kbps = int(env("UPLOAD_KBPS", "0"))  # kilobits per second for zips, 0 = no cap
         self.work_dir = env("WORK_DIR", os.path.join(os.path.dirname(self.state_file) or ".", "work"))
         if not (self.cf_zone_id and self.cf_api_token):
@@ -321,7 +322,7 @@ def publish_share(share_hash, share_name, files, fb, storage, purger, record, s,
 
     # Zips (one per folder). While any is being rebuilt the manifest has no "zips", so the gallery
     # uses FileBrowser's zip and never a stale or half-published set.
-    keep, todo, stale = plan_zips(files if s.zips else {}, record.get("zips", {}))
+    keep, todo, stale = plan_zips(files if s.zips else {}, record.get("zips", {}), s.zip_part_bytes)
     if dry:
         if todo:
             log.info("%s: would build %d zips", share_hash,
@@ -343,7 +344,16 @@ def publish_share(share_hash, share_name, files, fb, storage, purger, record, s,
     took = int(time.monotonic() - started)
     log.info("%s: done in %d:%02d; %d previews%s on R2", share_hash, took // 60, took % 60, len(done),
              f", {sum(len(z['parts']) for z in zips.values())} zips" if zips else "")
-    return {"previews": done, "zips": zips, "zipsComplete": complete, "publishedAt": published_at}
+    return {"previews": done, "zips": zips, "zipsComplete": complete, "zipPartBytes": s.zip_part_bytes,
+            "publishedAt": published_at}
+
+
+def zips_out_of_date(record, s):
+    """True when the share's zips need work although its files didn't change: a failed zip, a new
+    ZIP_PART_GB, or ZIPS switched off with zips still on R2."""
+    if not s.zips:
+        return bool(record.get("zips"))
+    return not record.get("zipsComplete") or record.get("zipPartBytes") != s.zip_part_bytes
 
 
 def write_manifest(share_hash, storage, purger, previews, zips):
@@ -421,16 +431,19 @@ def folder_of(path):
     return path.rsplit("/", 1)[0] + "/"
 
 
-def plan_zips(files, old):
+def plan_zips(files, old, part_bytes):
     """Which folders' zips are still good (keep), which need building (todo), and which old zip
     parts can go once the new manifest is up (stale). A folder's zip only changes when its own
-    files do, so a re-export of one folder rebuilds just that folder."""
+    files (or their split into parts) do, so a re-export of one folder rebuilds just that folder."""
     by_folder = {}
     for p in sorted(files):
         by_folder.setdefault(folder_of(p), []).append((p, files[p]))
     keep, todo = {}, []
     for folder, items in by_folder.items():
-        fp = fingerprint(dict(items))[:12]
+        # The folder's files plus how they're split: a new ZIP_PART_GB only rebuilds folders it
+        # actually splits differently.
+        split = [len(g) for g in split_parts(items, part_bytes)]
+        fp = hashlib.sha256(f"{fingerprint(dict(items))}:{split}".encode()).hexdigest()[:12]
         if old.get(folder, {}).get("fp") == fp:
             keep[folder] = old[folder]
         else:
@@ -590,7 +603,7 @@ def run_once(s, dry):
         keep.add(h)
         fp = fingerprint(files)
         record = published.get(h, {})
-        if record.get("fingerprint") != fp or (s.zips and not record.get("zipsComplete")):
+        if record.get("fingerprint") != fp or zips_out_of_date(record, s):
             todo.append((h, share.get("path"), files, fp))
 
     # Pass 2: removals first, so a deleted share or one that got a password leaves R2 right away,

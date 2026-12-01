@@ -8,6 +8,8 @@ import { openLightbox } from './lightbox.js';
 import { createSelection } from './selection.js';
 import { isFlagged, flagCount, flagList } from './flags.js';
 import { showToast, openMenu, startDownload } from './menu.js';
+import { downloadZip } from './zipsheet.js';
+import { isTouchDevice } from './device.js';
 import { watchMenuGesture } from './gestures.js';
 import { shareLink, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
@@ -177,6 +179,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       lightboxFallback: fbPreviewUrl(hash, filePath, CONFIG.lightboxSize, file.modified),
       streamSrc: kind === 'video' ? streamUrl(hash, filePath, file.viewToken) : null,
       downloadHref: downloadUrl(hash, filePath),
+      size: file.size || 0,
     };
   });
   const videoCount = photos.filter((p) => p.kind === 'video').length;
@@ -481,39 +484,49 @@ export function showMessage({ title, text, retry, link }) {
 
 // "Download all": prebuilt zips from R2 when the share is published (one per folder, so a folder
 // with subfolders gives several), otherwise FileBrowser's zip of the whole folder as before.
+// On phones every zip goes through the zip sheet (zipsheet.js), which explains what to do with it.
 function downloadAllButton(hash, path, title, listing) {
   const content = (size) => [h('span', { html: icons.download }), 'Download all',
     size ? h('span', { class: 'size' }, formatBytes(size)) : null];
+  // A link (so a computer can also right-click → save), but a click goes through downloadZip.
+  const zipLink = (href, size) => {
+    const a = h('a', { class: 'button', href, download: true, title: 'Download everything in this album as a zip file' }, ...content(size));
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      downloadZip({ href, size, what: `everything in “${title}”` });
+    });
+    return a;
+  };
   const zips = deliveryZips(hash, path);
-  if (!zips) {
-    return h('a', { class: 'button', href: zipUrl(hash, path), download: true, title: 'Download everything in this folder as a zip file' },
-      ...content(listing.size));
-  }
+  if (!zips) return zipLink(zipUrl(hash, path), listing.size);
   const total = zips.reduce((sum, z) => sum + (z.size || 0), 0);
-  if (zips.length === 1) {
-    return h('a', { class: 'button', href: zips[0].url, title: 'Download everything in this folder as a zip file' },
-      ...content(total));
-  }
-  // Several zips: a menu with all of them, and one entry that starts them one after another.
-  const label = (z) => {
+  if (zips.length === 1) return zipLink(zips[0].url, total);
+
+  // Several zips (one per album below this one): a menu listing them with their sizes. On a
+  // computer also "All, one after another"; phones don't handle several downloads in a row well.
+  const name = (z) => {
     const rel = z.folder.slice(path.length).split('/').filter(Boolean).map((n) => splitFolderName(n).title);
     const part = z.parts > 1 ? `, part ${z.part} of ${z.parts}` : '';
-    return `${rel.length ? rel.join(' / ') : title}${part} · ${formatBytes(z.size)}`;
+    return `${rel.length ? rel.join(' / ') : title}${part}`;
   };
   const downloadAll = () => {
     showToast(`Downloading ${plural(zips.length, 'zip file')}`);
     zips.forEach((z, i) => setTimeout(() => startDownload(z.url), i * 400));
   };
-  const btn = h('button', { type: 'button', class: 'button', title: `Everything in this folder, as ${zips.length} zip files` },
+  const btn = h('button', { type: 'button', class: 'button', title: 'Choose which album to download' },
     ...content(total));
   btn.addEventListener('click', () => {
     const r = btn.getBoundingClientRect();
     openMenu({
-      title: `${plural(zips.length, 'zip file')} · ${formatBytes(total)}`,
+      title: isTouchDevice() ? 'Which album?' : `${plural(zips.length, 'zip file')} · ${formatBytes(total)}`,
       items: [
-        { label: 'All, one after another', icon: icons.download, action: downloadAll },
-        ...zips.map((z) => ({ label: label(z), icon: icons.download, action: () => startDownload(z.url) })),
-      ],
+        !isTouchDevice() && { label: 'All, one after another', icon: icons.download, action: downloadAll },
+        ...zips.map((z) => ({
+          label: `${name(z)} · ${formatBytes(z.size)}`,
+          icon: icons.download,
+          action: () => downloadZip({ href: z.url, size: z.size, title: `Download “${name(z)}”`, what: `everything in “${name(z)}”` }),
+        })),
+      ].filter(Boolean),
       x: r.left, y: r.bottom + 6,
     });
   });

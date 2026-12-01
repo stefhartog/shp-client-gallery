@@ -452,6 +452,58 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 /* Keeps the translateX(-50%) centring while it slides in. */
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
 
+/* ---- Zip sheet (phones, js/zipsheet.js): what a zip is and what to do after downloading ---- */
+
+.zip-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(0 0 0 / 0.6);
+  animation: fade-in 0.15s ease;
+}
+.zip-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90%;
+  overflow-y: auto;
+  padding: 20px var(--page-pad) max(16px, env(safe-area-inset-bottom));
+  border-radius: 16px 16px 0 0;
+  border-top: 1px solid #2a2a2a;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 15px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.zip-sheet h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; color: var(--text); font-size: 18px; font-weight: 500; }
+.zip-sheet h2 .size { color: var(--muted); font-size: 15px; font-weight: 400; }
+.zip-sheet h3 { margin: 14px 0 4px; color: var(--text); font-size: 14px; font-weight: 600; }
+.zip-sheet p { margin: 0 0 8px; }
+.zip-steps { margin: 4px 0 0; padding-left: 20px; color: var(--text); }
+.zip-steps li { margin: 6px 0; }
+.zip-steps li::marker { color: var(--muted); }
+.zip-warning { padding: 10px 12px; border-radius: 10px; background: rgb(224 138 122 / 0.12); color: var(--text); }
+.zip-warning strong { color: var(--danger); font-weight: 600; }
+.zip-tip { margin-top: 12px !important; font-size: 14px; }
+.zip-skip { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
+.zip-skip input { width: 18px; height: 18px; accent-color: var(--accent); }
+.zip-buttons { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.zip-buttons .link-button { margin-right: auto; }
+.link-button {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 /* ---- Help ("How this gallery works", js/help.js) ------------------------ */
 
 body.help-open { overflow: hidden; } /* the gallery behind it doesn't scroll */

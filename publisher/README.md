@@ -12,14 +12,18 @@ everything else, the gallery uses FileBrowser as before.
 
 - **One zip per folder, holding only that folder's own files**, so every file is stored once.
   "Download all" in a folder gives its zip plus those of every folder below it: one zip is a
-  plain download, several open a short list ("All, one after another", or one at a time).
-- Uncompressed (photos and videos don't compress), split into parts above `ZIP_PART_GB`.
+  plain download, several open a short "Which album?" list (on a computer also "All, one after
+  another").
+- Uncompressed (photos and videos don't compress), and **never split** by default, however big:
+  one album, one file. Keep videos in their own subfolder so photo albums stay small. On phones
+  the gallery explains what to do with a zip, and warns from 1 GB that it's best on a computer.
 - Paths inside start with the share's folder name (`2026_05_26_Blaze/Jeans/SHP09115.jpg`), so
   unpacking any set of them rebuilds the same folders. The download is named
   `2026_05_26_Blaze - Jeans.zip`, or `… (part 1 of 4).zip`.
 - Built from the originals through FileBrowser's public share API (no extra disk mount), one
   part at a time in `WORK_DIR`, then uploaded and deleted.
-- A folder's zip is only rebuilt when **its own** files change; each version gets a new URL, so a
+- A folder's zip is only rebuilt when **its own** files change (or a new `ZIP_PART_GB` splits it
+  differently); each version gets a new URL, so a
   stale cached copy is never served. While any zip of a share is being rebuilt, the gallery uses
   FileBrowser's zip.
 
@@ -57,9 +61,9 @@ All settings are environment variables. Secrets live **only** on the server.
 | `INTERVAL_SECONDS` | `300` | Time between runs |
 | `PARALLEL_UPLOADS` | `4` | Previews copied at the same time |
 | `ZIPS` | `on` | `off` publishes previews only (and removes zips already on R2) |
-| `ZIP_PART_GB` | `2` | Split a folder's zip above this size |
+| `ZIP_PART_GB` | `0` | `0` = never split. A number, e.g. `2`, splits a folder's zip into parts of at most that many GB |
 | `UPLOAD_KBPS` | `0` | Upload cap for zips in kilobits per second, e.g. `20000` ≈ 20 Mbit/s; `0` = no cap |
-| `WORK_DIR` | `/data/work` | Where a zip part is built before upload; needs room for one part |
+| `WORK_DIR` | `/data/work` | Where a zip is built before upload; needs room for the biggest album (e.g. 12 GB for a video folder) |
 
 ## Install on Unraid
 

@@ -4,6 +4,7 @@
 // "✕ · N selected · Flag · Download" (Download only when the share allows downloads).
 import { h, icons } from './dom.js';
 import { zipUrl } from './api.js';
+import { downloadZip } from './zipsheet.js';
 import { openMenu, startDownload, showToast as showMessage } from './menu.js';
 import { isFlagged, setFlagged, toggleFlag } from './flags.js';
 
@@ -97,7 +98,8 @@ export function createSelection({ photos, grid, hash, canDownload, onOpen, actio
         showMessage('Too many for one zip. Select fewer, or use Download all.');
         return;
       }
-      startDownload(href);
+      const size = chosen.reduce((sum, p) => sum + (p.size || 0), 0);
+      downloadZip({ href, size, title: `Download ${chosen.length} photos`, what: `the ${chosen.length} photos you selected`, tip: false });
     }
     stop();
   }
