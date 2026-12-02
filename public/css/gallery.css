@@ -99,6 +99,12 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 
 .topbar-actions { display: flex; gap: 8px; }
 
+/* Portfolio pages: the name where the buttons are otherwise. */
+.site-name { display: none; font-size: 16px; letter-spacing: 0.04em; white-space: nowrap; }
+.is-portfolio .site-name { display: block; }
+.is-portfolio .topbar-actions { display: none; }
+@media (min-width: 700px) { .site-name { font-size: 18px; } }
+
 .button {
   display: inline-flex;
   align-items: center;

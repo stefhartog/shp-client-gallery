@@ -1,7 +1,7 @@
 // Entry point: read the URL, load the share, pick the right screen.
-import { getShareInfo, getListing, getPassword, setPassword, clearPassword, isAdmin, markPrivate, loadDelivery } from './api.js';
+import { getShareInfo, getListing, getPassword, setPassword, clearPassword, isAdmin, isPortfolio, markPrivate, loadDelivery } from './api.js';
 import { CONFIG } from './config.js';
-import { parseLocation } from './router.js';
+import { parseLocation, folderHref, navigate } from './router.js';
 import { showLoading, showFolder, showPassword, showMessage } from './views.js';
 import { openHelp } from './help.js';
 import { showWelcome } from './welcome.js';
@@ -58,6 +58,7 @@ async function render({ restore = false } = {}) {
     if (isAdmin(hash)) shareInfoCache.set(hash, { disableDownload: false, hasPassword: false });
     if (!shareInfoCache.has(hash)) shareInfoCache.set(hash, await getShareInfo(hash));
     const info = shareInfoCache.get(hash);
+    setUpLogo(isPortfolio(info));
     if (info.hasPassword) markPrivate(hash); // its previews must stay out of Cloudflare's cache
     if (stale()) return;
 
@@ -73,7 +74,7 @@ async function render({ restore = false } = {}) {
 
     showFolder({ hash, path, listing, info, rootName: rootNames.get(hash) });
     rendered = { hash, path };
-    if (!isAdmin(hash)) showWelcome(); // first visit on this device only
+    if (!isAdmin(hash) && !isPortfolio(info)) showWelcome(); // first visit on this device only
     restoreScroll(restore ? history.state?.scrollY : 0);
   } catch (err) {
     if (stale()) return;
@@ -144,7 +145,20 @@ for (const type of ['gesturestart', 'gesturechange']) {
   }, { passive: false });
 }
 
-// The logo opens "How this gallery works".
-document.querySelector('.topbar .brand')?.addEventListener('click', openHelp);
+// The logo opens "How this gallery works". On a portfolio it's the site's home button instead.
+const logo = document.querySelector('.topbar .brand');
+let logoGoesHome = false;
+function setUpLogo(portfolio) {
+  logoGoesHome = portfolio;
+  if (!portfolio) return;
+  logo.title = 'Home';
+  logo.setAttribute('aria-label', 'Home');
+}
+logo.addEventListener('click', () => {
+  if (!logoGoesHome) { openHelp(); return; }
+  const { hash, path } = parseLocation();
+  if (path === '/') window.scrollTo({ top: 0, behavior: 'smooth' });
+  else navigate(folderHref(hash, '/'));
+});
 
 render();

@@ -8,7 +8,8 @@ What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
      on R2 exactly as long as its link works: lengthening the expiry in FileBrowser keeps it there
      longer. A new share is published on the next run; changes to a published share wait until
      the folder has been quiet for SETTLE_MINUTES (newest file date or folder created/modified
-     time), so an export into a live gallery isn't copied halfway.
+     time), so an export into a live gallery isn't copied halfway. Portfolio shares (view-only, for
+     the website; recognised by their title) have downloads off and get previews only, never zips.
   3. Reads each share through FileBrowser's public share API (the same listing the gallery sees,
      so hidden files like .cover.json are left out and the "modified" values match exactly).
   4. Makes two previews of every photo from its original and uploads them to R2: "grid" (640 px)
@@ -64,6 +65,7 @@ FB_SIZE = {"grid": "large", "view": "xlarge"}  # FileBrowser's stand-ins (videos
 OLD_PREVIEW_SIZES = ("large", "xlarge")        # copied from FileBrowser before 2026-12-02
 PREVIEW_VERSION = 2                            # bump to remake every share's previews
 MANIFEST_VERSION = 1
+PORTFOLIO_TITLE = "SHP - Portfolio"  # same as portfolioShare.title in public/js/config.js
 PREVIEW_CACHE = "public, max-age=86400"  # 1 day: caps exposure if a purge ever fails
 ZIP_CACHE = "public, max-age=3600"       # 1 hour, same reason
 
@@ -181,6 +183,16 @@ class FileBrowser:
         """The original file, as an open response to read from."""
         query = urllib.parse.urlencode({"hash": share_hash, "file": path})
         return urllib.request.urlopen(f"{self.s.fb_url}/public/api/resources/download?{query}", timeout=120)
+
+    def original_of_view_only(self, share_hash, path):
+        """The original of a photo in a share with downloads off, or None. /download refuses those,
+        but the preview with size=original still gives the file (docs/API.md, "Gotcha"). Should a
+        newer FileBrowser close that gap, the photo simply gets FileBrowser's own previews."""
+        try:
+            return self.preview(share_hash, path, "original")
+        except urllib.error.HTTPError as e:
+            log.info("%s: %s: no original (%s), using FileBrowser's preview", share_hash, path, e.code)
+            return None
 
     def walk(self, share_hash):
         """All files of a folder share as {path: file}, through the public listing, plus the
@@ -340,11 +352,16 @@ def make_previews(original):
     return out
 
 
+def is_portfolio(share):
+    """A view-only share for everyone (made with "Portfolio link" in admin mode)."""
+    return share.get("title") == PORTFOLIO_TITLE
+
+
 def eligible(share, now):
     """Why a share isn't published, or None if it may be."""
     if share.get("hasPassword"):
         return "has a password"
-    if share.get("disableDownload"):
+    if share.get("disableDownload") and not is_portfolio(share):
         return "downloads off"
     if share.get("customHash"):
         return "custom alias"
@@ -355,15 +372,16 @@ def eligible(share, now):
     return None
 
 
-def publish_share(share_hash, share_name, expire, checks, files, fb, storage, purger, record, s, dry):
+def publish_share(share_hash, share_name, expire, checks, files, fb, storage, purger, record, s, dry,
+                  portfolio=False):
     """Copy new/changed previews and zips, remove gone ones, write the manifest. Returns the new
     record. "zipsComplete" false means some zip failed; the next run tries those again."""
     started = time.monotonic()
-    done = copy_previews(share_hash, files, fb, storage, purger, record)
+    done = copy_previews(share_hash, files, fb, storage, purger, record, portfolio)
 
     # Zips (one per folder). While any is being rebuilt the manifest has no "zips", so the gallery
     # uses FileBrowser's zip and never a stale or half-published set.
-    keep, todo, stale = plan_zips(files if s.zips else {}, record.get("zips", {}), s.zip_part_bytes)
+    keep, todo, stale = plan_zips(files if s.zips and not portfolio else {}, record.get("zips", {}), s.zip_part_bytes)
     if dry:
         if todo:
             log.info("%s: would build %d zips", share_hash,
@@ -391,10 +409,10 @@ def publish_share(share_hash, share_name, expire, checks, files, fb, storage, pu
             "previewVersion": PREVIEW_VERSION}
 
 
-def zips_out_of_date(record, s):
+def zips_out_of_date(record, s, portfolio=False):
     """True when the share's zips need work although its files didn't change: a failed zip, a new
-    ZIP_PART_GB, or ZIPS switched off with zips still on R2."""
-    if not s.zips:
+    ZIP_PART_GB, or zips still on R2 that shouldn't be (ZIPS switched off, or now a portfolio)."""
+    if not s.zips or portfolio:
         return bool(record.get("zips"))
     return not record.get("zipsComplete") or record.get("zipPartBytes") != s.zip_part_bytes
 
@@ -425,7 +443,7 @@ def write_manifest(share_hash, storage, purger, previews, zips, expire, checks):
     return manifest["publishedAt"]
 
 
-def copy_previews(share_hash, files, fb, storage, purger, record):
+def copy_previews(share_hash, files, fb, storage, purger, record, portfolio=False):
     """Make new/changed previews, remove gone ones. Returns {path: modified} of what's on R2.
     The record's "previewVersion" says which kind they are; an older kind is redone for every
     file, and the old files are deleted once the new ones are up."""
@@ -446,10 +464,13 @@ def copy_previews(share_hash, files, fb, storage, purger, record):
         try:
             bodies = None
             if (f.get("type") or "").startswith("image/"):
-                with fb.download(share_hash, path) as res:
-                    original = res.read()
+                if portfolio:
+                    original = fb.original_of_view_only(share_hash, path)
+                else:
+                    with fb.download(share_hash, path) as res:
+                        original = res.read()
                 try:
-                    bodies = make_previews(original)
+                    bodies = make_previews(original) if original else None
                 except Exception as e:  # not a format Pillow reads (HEIC, RAW, ...)
                     log.info("%s: %s: using FileBrowser's preview (%s)", share_hash, path, e)
             if bodies is None:
@@ -713,10 +734,11 @@ def run_once(s, dry):
         fp = fingerprint(files)
         record = published.get(h, {})
         expire = int(share.get("expire") or 0)
-        checks = zip_checks(files) if s.zips else {}
-        if (record.get("fingerprint") != fp or zips_out_of_date(record, s)
+        portfolio = is_portfolio(share)
+        checks = zip_checks(files) if s.zips and not portfolio else {}
+        if (record.get("fingerprint") != fp or zips_out_of_date(record, s, portfolio)
                 or record.get("previewVersion") != PREVIEW_VERSION):
-            todo.append((h, share.get("path"), expire, checks, files, fp))
+            todo.append((h, share.get("path"), expire, checks, files, fp, portfolio))
         elif record.get("expire") != expire or record.get("zipChecks", {}) != checks:
             refresh.append((h, expire, checks))
 
@@ -744,10 +766,11 @@ def run_once(s, dry):
         save_state(s.state_file, state, dry)
 
     # Pass 3: copy what's new or changed.
-    for h, path, expire, checks, files, fp in todo:
-        log.info("%s: publishing %s (%d files)", h, path, len(files))
+    for h, path, expire, checks, files, fp, portfolio in todo:
+        log.info("%s: publishing %s%s (%d files)", h, path, " as portfolio" if portfolio else "", len(files))
         share_name = (path or "").rstrip("/").rsplit("/", 1)[-1] or "Gallery"
-        new = publish_share(h, share_name, expire, checks, files, fb, storage, purger, published.get(h, {}), s, dry)
+        new = publish_share(h, share_name, expire, checks, files, fb, storage, purger, published.get(h, {}), s, dry,
+                            portfolio)
         new["fingerprint"] = fp
         new["path"] = path
         published[h] = new

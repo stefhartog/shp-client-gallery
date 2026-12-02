@@ -60,6 +60,11 @@ So everything currently shared with clients is on R2, however old the shoot. A s
 exactly as long as its link works: lengthen the expiry in FileBrowser and it stays longer. A share
 that never expires stays on R2 until you delete it (or give it a password or an expiry).
 
+**Portfolio shares** (made with "Portfolio link" in admin mode, recognised by the title
+`SHP - Portfolio`) are published although their downloads are off: previews only, never zips. Their
+originals are read through FileBrowser's preview address, because it refuses the normal download.
+The title is in `PORTFOLIO_TITLE` here and in the gallery's `config.js`; keep them the same.
+
 A **new** link is published on the next run: you make it after the export. **Changes** to a share
 that's already on R2 wait until the folder has been quiet for `SETTLE_MINUTES` (newest file date or
 the newest time a folder in the share was created or changed), so an export into a live gallery

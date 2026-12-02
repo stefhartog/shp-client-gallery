@@ -71,6 +71,14 @@ export const CONFIG = {
       { name: 'Download', category: 'download', target: '#', icon: 'download' },
     ],
   },
+  // Portfolio links ("Portfolio link" in admin mode): a view-only page for everyone, with no
+  // buttons, downloads or menus. These settings replace the ones above. The title is what makes a
+  // share a portfolio, for the gallery (isPortfolio in api.js) and for the publisher
+  // (PORTFOLIO_TITLE in publish.py): keep those two the same.
+  portfolioShare: {
+    title: 'SHP - Portfolio', description: 'Photography by Stef Hartog',
+    expires: '', disableDownload: true, quickDownload: false, sidebarLinks: [],
+  },
 };
 
 // "/gallery/" (always with a trailing slash), taken from <base href>.

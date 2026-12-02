@@ -21,6 +21,9 @@ export const clearPassword = (hash) => localStorage.removeItem(passKey(hash));
 
 export const isAdmin = (hash) => hash === CONFIG.adminSlug;
 
+// A portfolio: a permanent, view-only page. Takes share info or a share object (both have a title).
+export const isPortfolio = (share) => share?.title === CONFIG.portfolioShare.title;
+
 // Builds "/public/api/<endpoint>?hash=…&a=1&b=2" (or "/api/<endpoint>?source=files&…" in admin
 // mode). Array values become repeated params (file=…&file=…).
 function apiUrl(endpoint, params) {
@@ -192,7 +195,8 @@ export function deliverySubfolders(hash, folderPath) {
 export async function deliveryStatus(share) {
   const off = (why) => ({ state: 'off', text: `Not on R2: ${why}` });
   if (share.hasPassword) return off('it has a password');
-  if (share.disableDownload) return off('downloads are off');
+  const portfolio = isPortfolio(share); // previews only, so no zips to wait for
+  if (share.disableDownload && !portfolio) return off('downloads are off');
   if (share.customHash) return off('it has a custom link name');
   if (share.expire && share.expire * 1000 <= Date.now()) return off('the link has expired');
   if (!CONFIG.deliveryBase) return null;
@@ -210,6 +214,7 @@ export async function deliveryStatus(share) {
   if (!manifest.previews?.sizes?.includes(CONFIG.deliveryPreviews[CONFIG.lightboxSize])) {
     return { state: 'working', text: 'Working: old previews, being remade' };
   }
+  if (portfolio) return { state: 'ready', text: 'Portfolio ready: previews on R2' };
   if (!manifest.zips) return { state: 'working', text: 'Working: previews ready, zips being built' };
   return { state: 'ready', text: 'Ready: previews and zips on R2' };
 }
@@ -329,9 +334,10 @@ export async function deleteShare(shareHash) {
 }
 
 // A new link with exactly the settings FileBrowser's own share form sends (CONFIG.adminShareDefaults).
-export const createShare = (path) =>
+// overrides: settings that differ (a portfolio link).
+export const createShare = (path, overrides = {}) =>
   getJson('/share', { hash: ADMIN }, ADMIN, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...CONFIG.adminShareDefaults, path, source: CONFIG.adminSource }),
+    body: JSON.stringify({ ...CONFIG.adminShareDefaults, ...overrides, path, source: CONFIG.adminSource }),
   });

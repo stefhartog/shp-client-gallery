@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
+import { previewUrl, fbPreviewUrl, isPortfolio, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -241,9 +241,13 @@ async function loadDurations(hash, items, grid) {
  * rootName: the share's top folder name, for the back link (may be unknown on a deep link).
  */
 export function showFolder({ hash, path, listing, info, rootName }) {
-  const canDownload = !info.disableDownload;
+  // A portfolio: look, click through and swipe, nothing else. The top bar then has the site's name
+  // instead of buttons (gallery.css), and the logo goes to its front page (main.js).
+  const portfolio = isPortfolio(info);
+  const canDownload = !info.disableDownload && !portfolio;
   const admin = isAdmin(hash); // Stef's own view: adds "Share link" (js/admin.js)
   document.body.classList.toggle('is-admin', admin);
+  document.body.classList.toggle('is-portfolio', portfolio);
   setHelpContext({ canDownload, inShare: true }); // the help leaves out downloading if it's off
   const folders = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
   // A share of one file: FileBrowser answers with the file itself, which lives at path "/". Show
@@ -349,7 +353,9 @@ export function showFolder({ hash, path, listing, info, rootName }) {
           const folderPath = `${path}${folder.name}/`;
           const album = internalLink(folderHref(hash, folderPath), { class: 'album' },
             albumPicture(hash, folderPath, folder.modified),
-            albumLabel(folder.name, albumCount(hash, folderPath)),
+            portfolio
+              ? h('span', { class: 'album-name' }, splitFolderName(folder.name).title)
+              : albumLabel(folder.name, albumCount(hash, folderPath)),
             admin && folder.isShared ? h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }) : null);
           if (admin) adminAlbumMenu(album, folderPath, folder.name);
           else if (canDownload) clientAlbumMenu(album, folderPath, folder);
@@ -379,7 +385,9 @@ export function showFolder({ hash, path, listing, info, rootName }) {
     delete album.dataset.r2;
     try {
       const shares = await getSharesFor(folderPath);
-      const live = shares.find((s) => !s.expire || s.expire * 1000 > Date.now()) || shares[0];
+      // With both a client link and a portfolio link, the client's is the one to watch.
+      const working = shares.filter((s) => !s.expire || s.expire * 1000 > Date.now());
+      const live = working.find((s) => !isPortfolio(s)) || working[0] || shares[0];
       const status = live && await deliveryStatus(live);
       if (!status || !album.isConnected) return;
       album.dataset.r2 = status.text;
@@ -398,6 +406,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
         album.dataset.r2 && { label: album.dataset.r2, icon: R2_ICONS[album.dataset.r2State], disabled: true, action: () => {} },
         { label: 'Open', icon: icons.expand, action: () => navigate(folderHref(hash, folderPath)) },
         { label: 'Share link', icon: icons.link, action: () => shareLink(folderPath, name, x, y).then((s) => { if (s) { markShared(album); r2Status(album, folderPath); } }) },
+        { label: 'Portfolio link', icon: icons.image, action: () => shareLink(folderPath, splitFolderName(name).title, x, y, true).then((s) => { if (s) { markShared(album); r2Status(album, folderPath); } }) },
         album.querySelector('.album-shared') && {
           label: 'Remove share link', icon: icons.close,
           action: () => removeShareLinks(folderPath, splitFolderName(name).title).then((done) => {
@@ -482,20 +491,22 @@ export function showFolder({ hash, path, listing, info, rootName }) {
   function render(newView) {
     view = newView;
     photos = view === 'flagged' ? allPhotos.filter((p) => isFlagged(hash, p.path)) : allPhotos;
-    photos.forEach((p) => { p.flagged = isFlagged(hash, p.path); });
+    photos.forEach((p) => { p.flagged = !portfolio && isFlagged(hash, p.path); });
 
     const hero = h('section', { class: 'hero' },
       admin ? h('p', { class: 'admin-tag' }, 'Admin') : null,
       back,
       h('h1', { class: 'title' }, title),
-      metaLine(view));
+      portfolio ? null : metaLine(view));
 
     grid = null;
     selection = null;
     if (photos.length) {
       // The grid reports clicks and menu gestures; the selection (created below) decides what
       // they mean.
-      grid = createGrid(photos, {
+      grid = createGrid(photos, portfolio ? {
+        onClick: (index) => openLightbox({ photos, index, grid, hash, canDownload, viewOnly: true }),
+      } : {
         onClick: (index, event) => selection.click(index, event),
         onMenu: (index, x, y) => selection.menu(index, x, y),
         onHoldStart: (index) => selection.holdStart(index),
@@ -513,6 +524,11 @@ export function showFolder({ hash, path, listing, info, rootName }) {
 
     // Also tears down the previous grid, selection and buttons.
     show(hero, view === 'flagged' ? sendPanel() : albums, grid, empty);
+    if (portfolio) { // no buttons, no selecting, no flags
+      if (videoCount) loadDurations(hash, photos, grid);
+      currentGrid = grid;
+      return;
+    }
     onFlagsChange = refreshFlags;
 
     // Top-right buttons. While selecting, selection.js swaps this group for its own.

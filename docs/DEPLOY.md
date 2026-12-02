@@ -79,6 +79,31 @@ location ~ ^/public/share/(?<shp_hash>[A-Za-z0-9_-]+)(?<shp_rest>/.*)?$ {
 `proxy.conf` is NPM's own include that forwards to the host's normal target (FileBrowser), so
 `?original=1` behaves exactly like before. The gallery itself never uses `/public/share/`.
 
+## 4a. Keep originals private on view-only shares (needed for a portfolio)
+
+FileBrowser refuses downloads on a share with downloads off, but its preview address still gives
+the full original with `size=original` (docs/API.md, "Gotcha"). The gallery only ever asks for
+`small`, `large` and `xlarge`, so the proxy can refuse everything else. NPM →
+`files.stefhartog.com` → Edit → **Advanced** tab → paste (below anything already there) → Save:
+
+```nginx
+# Previews: only the three preview sizes, never the original.
+set $shp_preview "";
+if ($uri ~* "^/public/api/resources/preview") { set $shp_preview "preview"; }
+if ($args ~* "(^|&)size=(?!(small|large|xlarge)(&|$))") { set $shp_preview "${shp_preview}-no"; }
+if ($args ~* "(^|&)[^=&]*%[^=&]*(=|&|$)") { set $shp_preview "${shp_preview}-no"; }
+if ($shp_preview ~ "^preview-no") { return 403; }
+```
+
+The publisher talks to FileBrowser directly (`http://filebrowser:80`), not through this proxy, so
+it can still read the originals to make its previews. Check, with a portfolio link's hash and one
+of its photos: `…/public/api/resources/preview?hash=<hash>&path=/<photo>&size=original` gives 403,
+and the gallery still shows its photos. FileBrowser's own pages (`?original=1`) may show a smaller
+picture.
+
+**Videos** have no smaller version: playing one always streams the original file. Only put videos
+in a portfolio that may be copied.
+
 ## 4b. Cache previews in Cloudflare (optional, recommended)
 
 Public traffic to `files.stefhartog.com` goes through Cloudflare. By default Cloudflare passes

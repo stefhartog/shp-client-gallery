@@ -36,6 +36,7 @@ function formatDuration(seconds) {
  * items: [{ name, gridSrc, kind: 'photo'|'video', flagged?, width?, height?, duration? }]
  *        width/height are filled in here once the preview has loaded (the lightbox uses them).
  * handlers.onClick(index, event)   a normal tap / click (event.shiftKey: range on a computer)
+ * The rest is optional (a portfolio only has clicks):
  * handlers.onMenu(index, x, y)     right-click (computers)
  * handlers.onHoldStart(index)      touch: a tile was held down
  * handlers.onDragTo(index)         touch: after a hold, the finger is now over this tile
@@ -104,7 +105,7 @@ export function createGrid(items, handlers) {
     });
     tile.addEventListener('contextmenu', (e) => {
       e.preventDefault(); // also Android's own long-press menu: our hold handles touch
-      if (lastPointer !== 'touch') handlers.onMenu(index, e.clientX, e.clientY);
+      if (lastPointer !== 'touch') handlers.onMenu?.(index, e.clientX, e.clientY);
     });
     return tile;
   });
@@ -151,7 +152,7 @@ export function createGrid(items, handlers) {
   rowsEl.addEventListener('pointerdown', (e) => {
     lastPointer = e.pointerType;
     suppressClick = false;
-    if (e.pointerType !== 'touch' || !e.isPrimary) return;
+    if (e.pointerType !== 'touch' || !e.isPrimary || !handlers.onHoldStart) return;
     const tile = e.target.closest('.tile');
     if (!tile) return;
     endPress();

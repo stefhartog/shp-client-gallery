@@ -72,6 +72,17 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   **Remove share link** (album menu, when the album has one; photo menu): after a confirm, deletes
   every share link of that folder or file (`DELETE /api/share?hash=…`); the publisher takes it off
   R2 on its next run.
+- **Portfolio** (a view-only share, meant as the start of the website): "Portfolio link" in an
+  album's menu in admin mode makes it, after a confirm. The link never expires and has downloads
+  off; what makes it a portfolio is its title (`portfolioShare` in config.js, `isPortfolio` in
+  `api.js`). On such a page:
+  - the top bar has the logo (= home, the portfolio's front page) and "Stef Hartog Photography"
+    where the buttons are otherwise;
+  - albums and photos open, the lightbox swipes and zooms, videos play; nothing else. No
+    selecting, flags, downloads, menus, help, welcome note, counts, dates, expiry or file names;
+  - previews come from R2 like any share; the publisher never makes zips for it.
+  A folder can have a client link and a portfolio link at the same time. Originals are only really
+  private with the proxy rule in docs/DEPLOY.md, 4a; videos always stream the original.
 - **R2 status** (admin mode): albums with a share link get a small cloud next to the link mark,
   read from the share's settings and its R2 manifest (`deliveryStatus` in `api.js`): check = ready
   (previews and zips on R2), dots = working (previews up, zips being built, or old previews being

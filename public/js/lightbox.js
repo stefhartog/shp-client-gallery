@@ -158,8 +158,9 @@ function setUpVideo(pswp) {
 /**
  * photos: [{ kind, name, gridSrc, lightboxSrc, streamSrc?, downloadHref, width?, height? }]
  * grid: the element from createGrid (for the open/close zoom animation)
+ * viewOnly: a portfolio: just look and swipe. No flag, download, menu or file name.
  */
-export function openLightbox({ photos, index, grid, hash, canDownload, extraItems = null }) {
+export function openLightbox({ photos, index, grid, hash, canDownload, extraItems = null, viewOnly = false }) {
   const pswp = new PhotoSwipe({
     dataSource: photos,
     index,
@@ -225,7 +226,7 @@ export function openLightbox({ photos, index, grid, hash, canDownload, extraItem
     }
   });
 
-  pswp.on('uiRegister', () => {
+  if (!viewOnly) pswp.on('uiRegister', () => {
     // Flag for editing: round button between ✕ and Download; filled when flagged.
     pswp.ui.registerElement({
       name: 'flag-button',
@@ -297,7 +298,7 @@ export function openLightbox({ photos, index, grid, hash, canDownload, extraItem
   });
 
   // Keyboard: F flags / unflags the current photo.
-  pswp.on('keydown', ({ originalEvent: e }) => {
+  if (!viewOnly) pswp.on('keydown', ({ originalEvent: e }) => {
     if (e.key === 'f' || e.key === 'F') {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       toggleFlag(hash, photos[pswp.currIndex].path);
@@ -305,7 +306,7 @@ export function openLightbox({ photos, index, grid, hash, canDownload, extraItem
   });
 
   pswp.init();
-  setUpMenu(pswp, photos, hash, canDownload, extraItems); // needs pswp.element, which init() creates
+  if (!viewOnly) setUpMenu(pswp, photos, hash, canDownload, extraItems); // needs pswp.element, which init() creates
   settleBeforeButtonTaps(pswp);
   actOnTouchRelease(pswp, {
     '.pswp__button--close': () => pswp.close(),

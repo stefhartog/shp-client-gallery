@@ -3,7 +3,7 @@
 // every admin request with 401 (see main.js).
 import { CONFIG, BASE_PATH } from './config.js';
 import { icons } from './dom.js';
-import { getSharesFor, createShare, deleteShare, getListing, previewUrl } from './api.js';
+import { getSharesFor, createShare, deleteShare, getListing, previewUrl, isPortfolio } from './api.js';
 import { openMenu, showToast } from './menu.js';
 
 const galleryLink = (hash) => `${location.origin}${BASE_PATH}${encodeURIComponent(hash)}`;
@@ -18,21 +18,30 @@ let busy = false;
  * with the default settings. Copied to the clipboard; if the browser won't allow that (the request
  * took too long after the tap), a small menu offers the link to copy with one more tap.
  * x, y: where to put that menu.
+ * portfolio: the folder's portfolio link instead (view-only, never expires; CONFIG.portfolioShare).
+ * A folder can have both kinds; neither is ever handed out as the other.
  */
-export async function shareLink(path, name, x = window.innerWidth / 2, y = 120) {
+export async function shareLink(path, name, x = window.innerWidth / 2, y = 120, portfolio = false) {
   if (busy) return;
   busy = true;
   showToast('Getting link…');
   try {
-    let share = (await getSharesFor(path)).find(isLive);
+    let share = (await getSharesFor(path)).find((s) => isLive(s) && isPortfolio(s) === portfolio);
     const isNew = !share;
-    if (isNew) share = await createShare(path);
+    if (isNew && portfolio && !window.confirm(`Make “${name}” a portfolio?
+
+Anyone with the link can look at everything in it, without downloading. The link doesn’t expire.`)) {
+      showToast('No link made');
+      return null;
+    }
+    if (isNew) share = await createShare(path, portfolio ? CONFIG.portfolioShare : {});
     if (!share?.hash) throw new Error('No hash in the answer');
     const url = galleryLink(share.hash);
     const until = share.expire
       ? `, until ${new Date(share.expire * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
       : '';
-    const what = `${isNew ? 'New link' : 'Link'}${share.hasPassword ? ' (with password)' : ''}${until}`;
+    const kind = portfolio ? 'portfolio link' : 'link';
+    const what = `${isNew ? `New ${kind}` : kind[0].toUpperCase() + kind.slice(1)}${share.hasPassword ? ' (with password)' : ''}${until}`;
     try {
       await navigator.clipboard.writeText(url);
       showToast(`${what} copied`);
@@ -68,9 +77,10 @@ export async function removeShareLinks(path, name) {
       return false;
     }
     const n = shares.length;
+    const portfolio = shares.some(isPortfolio) ? ' This includes its portfolio link.' : '';
     if (!window.confirm(`Remove ${n === 1 ? 'the share link' : `all ${n} share links`} for “${name}”?
 
-Anyone with ${n === 1 ? 'the link' : 'these links'} loses access. This can’t be undone.`)) {
+Anyone with ${n === 1 ? 'the link' : 'these links'} loses access.${portfolio} This can’t be undone.`)) {
       return false;
     }
     for (const share of shares) await deleteShare(share.hash);

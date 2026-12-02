@@ -142,8 +142,9 @@ photo's shape from its `large` preview as it loads (see `public/js/grid.js`).
 
 On a share with downloads disabled, `preview?size=original` still returns the full original file
 (200, 2.6 MB), while `download` correctly returns 403. The gallery must never request
-`size=original`. This is a FileBrowser issue, not something the gallery can fix. It may be worth
-reporting upstream.
+`size=original`. This is a FileBrowser issue, not something the gallery can fix; the proxy can
+(docs/DEPLOY.md, 4a). The publisher uses it on purpose to read a portfolio's originals. It may be
+worth reporting upstream.
 
 ## Password flow
 
