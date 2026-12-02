@@ -88,17 +88,19 @@ export function pageIntro({ page, home, title, cover }) {
         : label && instagram ? outside(instagram, 'button', icons.instagram, label) : null));
 }
 
-// Instagram and Patreon, where a page says [contact]. The names are in the landing page's page.md.
-function contactButtons(home) {
-  const instagram = profile('instagram', home.settings.instagram);
-  const patreon = profile('patreon', home.settings.patreon);
+// The buttons where a page says [instagram], [patreon] or [contact] (both). The names are in the landing
+// page's page.md.
+function contactButtons(home, which) {
+  const wanted = (site) => (which === site || which === 'contact' ? profile(site, home.settings[site]) : null);
+  const instagram = wanted('instagram');
+  const patreon = wanted('patreon');
   if (!instagram && !patreon) return null;
   return h('div', { class: 'site-contact' },
     instagram ? outside(instagram, 'button', icons.instagram, 'Instagram') : null,
-    patreon ? outside(patreon, 'button secondary', icons.patreon, 'Patreon') : null);
+    patreon ? outside(patreon, instagram ? 'button secondary' : 'button', icons.patreon, 'Patreon') : null);
 }
 
 // A page's text as elements, or null when there is none.
 export function siteText(text, home) {
-  return renderText(text, () => contactButtons(home));
+  return renderText(text, (which) => contactButtons(home, which));
 }

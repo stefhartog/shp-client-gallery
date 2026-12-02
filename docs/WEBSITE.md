@@ -70,13 +70,13 @@ This folds open when someone taps the question.
   - `Summary`: one sentence, on the card and under the title.
   - `Until`: the last day to show the card: `1 March 2027` or `2027-03-01`.
   - `Button`: the text on the button to Instagram. A trip has one anyway ("Ask for a spot").
-  - On the landing page only: `Instagram` and `Patreon` (your name there). They're used by `[contact]`
-    and by the button on a trip.
+  - On the landing page only: `Instagram` and `Patreon` (your name there). They're used by the
+    buttons below and by the one on a trip.
 - **Every other line** at the top (`When`, `Where`, `Price`, anything) is a fact in the list.
 - `# Title` is optional; without it, the folder's name is used. On the landing page it's the big line.
 - `[photos]` on its own line puts the text after it below the photos. Without it, all text comes first.
-- `[contact]` on its own line shows the Instagram and Patreon buttons there, on any page. Now only on
-  *Rates and contact*.
+- `[instagram]` or `[patreon]` on its own line shows that button there, on any page; `[contact]` shows
+  both next to each other. Now only used on *Rates and contact*.
 
 ## How it works
 

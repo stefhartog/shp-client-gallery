@@ -103,7 +103,7 @@
 .page-intro .facts + .button { margin-top: 0; }
 .page-over { color: var(--muted); }
 
-/* ---- Contact buttons, where a page says [contact] --------------------------- */
+/* ---- Contact buttons, where a page says [instagram], [patreon] or [contact] -- */
 
 .site-contact { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
 .site-contact .button svg, .page-intro .button svg { display: block; width: 18px; height: 18px; }

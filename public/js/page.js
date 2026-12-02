@@ -63,10 +63,11 @@ function inline(text) {
 
 /**
  * The text as elements: paragraphs, "- " lists, "## " headings, and "### " headings that fold open
- * (questions). "[contact]" on a line of its own becomes contact(), the buttons to get in touch.
+ * (questions). "[instagram]", "[patreon]" or "[contact]" (both) on a line of its own becomes
+ * buttons(that word).
  * Returns null for an empty text.
  */
-export function renderText(text, contact = () => null) {
+export function renderText(text, buttons = () => null) {
   if (!text) return null;
   const root = h('div', { class: 'page-text' });
   let into = root;      // where the next paragraph goes: the page, or inside an open question
@@ -81,10 +82,11 @@ export function renderText(text, contact = () => null) {
     const heading = /^(#{2,3})\s+(.+)$/.exec(line);
     const item = /^[-*•]\s+(.+)$/.exec(line);
     if (!item && list && (!line || heading)) list = null;
-    if (/^\[contact\]$/i.test(line)) {
+    const marker = /^\[(instagram|patreon|contact)\]$/i.exec(line);
+    if (marker) {
       flush();
       list = null;
-      into.append(contact() || '');
+      into.append(buttons(marker[1].toLowerCase()) || '');
     } else if (heading) {
       flush();
       into = root;
