@@ -5,6 +5,52 @@
    padding). Client galleries keep the wider page. */
 .is-site { --max-width: 784px; }
 
+/* ---- Menu in the top bar (instead of the portfolio's name) ------------------ */
+
+.is-site .site-name { display: none; }
+.site-menu { display: none; }
+.is-site .site-menu { display: block; }
+.site-menu-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-right: -11px; /* the lines, not the tap area, line up with the page */
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.site-menu-button svg { display: block; width: 26px; height: 26px; }
+.site-menu-button .icon-on, .site-menu-button[aria-expanded="true"] .icon-off { display: none; }
+.site-menu-button[aria-expanded="true"] .icon-on { display: block; }
+.site-menu-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+/* Phones: across the screen, under the bar. */
+.site-menu-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: calc(100dvh - 78px);
+  padding: 4px var(--page-pad) 16px;
+  overflow-y: auto;
+  background: #121212;
+  box-shadow: 0 24px 40px rgb(0 0 0 / 0.6);
+}
+.site-menu-list[hidden] { display: none; }
+.site-menu-list a { display: block; padding: 14px 2px; border-top: 1px solid #262626; font-size: 18px; text-decoration: none; }
+.site-menu-list a:first-child { border-top: 0; }
+.site-menu-list a[aria-current] { color: var(--muted); }
+.site-menu-list a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .site-menu-list a:hover { color: var(--accent); } }
+/* Computers: a small panel under the button. */
+@media (min-width: 700px) {
+  .site-menu { position: relative; }
+  .site-menu-list { left: auto; width: 260px; top: calc(100% + 8px); padding: 6px 20px; border-radius: 8px; }
+  .site-menu-list a { padding: 11px 0; font-size: 16px; }
+}
+
 /* ---- Text from page.md ---------------------------------------------------- */
 
 .page-text { color: #b9b6b0; }

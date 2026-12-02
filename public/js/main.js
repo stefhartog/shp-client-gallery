@@ -72,7 +72,7 @@ async function render({ restore = false } = {}) {
     if (isAdmin(hash) && path === '/') listing.name = CONFIG.adminRootName;
 
     // A portfolio with a page.md at the top is a website: its texts and cards.
-    const site = isPortfolio(info) ? await loadSite(hash, path, listing) : null;
+    const site = isPortfolio(info) ? await loadSite(hash, path, listing, order) : null;
     if (stale()) return;
 
     await delivery; // previews come from R2 if this share is published

@@ -2,11 +2,16 @@
 // cards on the landing page; a page.md in a subfolder gives that page its text. See docs/WEBSITE.md.
 // A portfolio without page.md at the top stays a plain portfolio: none of this is used.
 import { h, icons } from './dom.js';
-import { getListing, getText } from './api.js';
+import { getListing, getText, getOrder } from './api.js';
 import { parsePage, renderText } from './page.js';
+import { sortByName } from './order.js';
+import { applyOrder } from './arrange.js';
+import { splitFolderName } from './names.js';
+import { folderHref, navigate } from './router.js';
 
 const FILE = 'page.md';
-const rootPages = new Map(); // hash -> promise of the top folder's page
+const homes = new Map(); // hash -> promise of the landing page's text
+const menus = new Map(); // hash -> promise of the menu: [{ title, path }]
 
 async function readPage(hash, folderPath) {
   const text = await getText(hash, folderPath + FILE);
@@ -17,32 +22,127 @@ const hasPage = (listing) => (listing.files || []).some((f) => f.name.toLowerCas
 const hasContent = (listing) => (listing.folders || []).some((f) => !f.hidden)
   || (listing.files || []).some((f) => !f.hidden && /^(image|video)\//.test(f.type || ''));
 
+// The subfolders' texts: Map of name -> { page, empty }.
+async function readCards(hash, path, listing) {
+  const cards = new Map();
+  await Promise.all((listing.folders || []).filter((f) => !f.hidden).map(async (f) => {
+    try {
+      const sub = await getListing(hash, `${path}${f.name}/`);
+      cards.set(f.name, {
+        page: hasPage(sub) ? await readPage(hash, `${path}${f.name}/`) : null,
+        empty: !hasContent(sub),
+      });
+    } catch { /* drawn as an ordinary album */ }
+  }));
+  return cards;
+}
+
+/**
+ * The subfolders by kind of card, in the order they're shown: { trips, albums, texts }. A card whose
+ * "Until" date has passed is left out. folders: by name, or as Stef arranged them (arranged true);
+ * trips he didn't arrange go by date, the nearest first.
+ */
+export function sortCards(folders, cards, arranged) {
+  const pageOf = (f) => cards.get(f.name)?.page;
+  const shown = folders.filter((f) => !pageOf(f)?.isOver);
+  const isTrip = (f) => !!pageOf(f)?.isTrip;
+  const isText = (f) => !isTrip(f) && !!pageOf(f) && cards.get(f.name).empty;
+  const day = (f) => Number(pageOf(f).until || 8.64e15); // no date: last
+  const trips = shown.filter(isTrip);
+  return {
+    trips: arranged ? trips : trips.sort((a, b) => day(a) - day(b)),
+    albums: shown.filter((f) => !isTrip(f) && !isText(f)),
+    texts: shown.filter(isText),
+  };
+}
+
+// The menu: the same pages as the cards on the landing page, in the same order.
+function menuOf(listing, cards, order) {
+  const folders = applyOrder((listing.folders || []).filter((f) => !f.hidden).sort(sortByName), order?.albums);
+  const { trips, albums, texts } = sortCards(folders, cards, !!order?.albums?.length);
+  return [...trips, ...albums, ...texts].map((f) => ({
+    title: cards.get(f.name)?.page?.title || splitFolderName(f.name).title, path: `/${f.name}/`,
+  }));
+}
+
+async function readMenu(hash) {
+  const [listing, order] = await Promise.all([getListing(hash, '/'), getOrder(hash, '/')]);
+  return menuOf(listing, await readCards(hash, '/', listing), order);
+}
+
 /**
  * What the website needs to draw this folder, or null when the portfolio isn't a website:
  * { home: the landing page's text, page: this folder's (or null), cards: Map of subfolder name ->
- *   { page, empty } }.
+ *   { page, empty }, menu: promise of [{ title, path }] }.
  */
-export async function loadSite(hash, path, listing) {
-  if (path === '/' || !rootPages.has(hash)) rootPages.set(hash, readPage(hash, '/'));
-  const home = await rootPages.get(hash);
+export async function loadSite(hash, path, listing, order) {
+  const isHome = path === '/';
+  if (isHome || !homes.has(hash)) homes.set(hash, readPage(hash, '/'));
+  const home = await homes.get(hash);
   if (!home) {
-    rootPages.delete(hash); // maybe just a bad connection: look again next time
+    homes.delete(hash); // maybe just a bad connection: look again next time
     return null;
   }
-  const cards = new Map();
-  const [page] = await Promise.all([
-    path === '/' ? home : hasPage(listing) ? readPage(hash, path) : null,
-    ...(listing.folders || []).filter((f) => !f.hidden).map(async (f) => {
-      try {
-        const sub = await getListing(hash, `${path}${f.name}/`);
-        cards.set(f.name, {
-          page: hasPage(sub) ? await readPage(hash, `${path}${f.name}/`) : null,
-          empty: !hasContent(sub),
-        });
-      } catch { /* drawn as an ordinary album */ }
-    }),
+  const [cards, page] = await Promise.all([
+    readCards(hash, path, listing),
+    isHome ? home : hasPage(listing) ? readPage(hash, path) : null,
   ]);
-  return { home, page, cards };
+  if (isHome) menus.set(hash, Promise.resolve(menuOf(listing, cards, order)));
+  else if (!menus.has(hash)) {
+    // Opened on an inner page: the menu is read on the side, the page doesn't wait for it.
+    menus.set(hash, readMenu(hash).catch(() => { menus.delete(hash); return []; }));
+  }
+  return { home, page, cards, menu: menus.get(hash) };
+}
+
+// ---- The menu in the top bar ------------------------------------------------------------------
+
+let closeSiteMenu = () => {};
+
+/** Puts the menu button in the top bar, for the page at path. */
+export function showSiteMenu({ hash, path, menu }) {
+  closeSiteMenu();
+  document.querySelector('.site-menu')?.remove();
+  const list = h('nav', { class: 'site-menu-list', id: 'site-menu', 'aria-label': 'Pages', hidden: true });
+  const button = h('button', {
+    type: 'button', class: 'site-menu-button', 'aria-label': 'Menu', 'aria-expanded': 'false', 'aria-controls': 'site-menu',
+  }, h('span', { class: 'icon-off', html: icons.menu }), h('span', { class: 'icon-on', html: icons.close }));
+  const root = h('div', { class: 'site-menu' }, button, list);
+
+  const onPointer = (e) => { if (!root.contains(e.target)) close(); };
+  const onKey = (e) => { if (e.key === 'Escape') { close(); button.focus(); } };
+  function close() {
+    list.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onPointer);
+    document.removeEventListener('keydown', onKey);
+  }
+  closeSiteMenu = close;
+
+  const link = (title, to) => {
+    const href = folderHref(hash, to);
+    const here = to === '/' ? path === '/' : path.startsWith(to);
+    return h('a', {
+      href, 'aria-current': here ? 'page' : null,
+      onclick: (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // allow "open in new tab"
+        e.preventDefault();
+        close();
+        if (to === path) window.scrollTo({ top: 0, behavior: 'smooth' });
+        else navigate(href);
+      },
+    }, title);
+  };
+  button.addEventListener('click', async () => {
+    if (!list.hidden) { close(); return; }
+    list.replaceChildren(link('Home', '/'));
+    list.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    list.append(...(await menu).map((entry) => link(entry.title, entry.path)));
+  });
+  document.querySelector('.topbar').append(root);
 }
 
 // "stefhartog" or a full address -> the address; null for anything else.

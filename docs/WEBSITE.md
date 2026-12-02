@@ -36,6 +36,9 @@ Covers and order work as everywhere: **Use as album cover** on a photo, **Arrang
 Once the `Until` date has passed, the card is gone. The page still opens for who has its link, with
 "This trip is over" instead of the button.
 
+The **menu** in the top bar (☰) lists *Home* and the same pages as the cards on the landing page, in the
+same order. There's nothing to keep up to date.
+
 ## page.md
 
 Edit it in FileBrowser. Facts and settings come first, one per line, then the text:

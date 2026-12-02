@@ -11,8 +11,8 @@ import { showToast, openMenu, startDownload } from './menu.js';
 import { downloadZip } from './zipsheet.js';
 import { isTouchDevice } from './device.js';
 import { applyOrder, openArrange } from './arrange.js';
-import { fixCounter, byDateTaken } from './order.js';
-import { homeIntro, pageIntro, siteText, tripCard, textCard } from './site.js';
+import { sortByName, fixCounter, byDateTaken } from './order.js';
+import { homeIntro, pageIntro, siteText, tripCard, textCard, sortCards, showSiteMenu } from './site.js';
 import { watchMenuGesture } from './gestures.js';
 import { shareLink, removeShareLinks, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
@@ -66,8 +66,6 @@ function expiryText(date) {
 }
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
-const sortByName = (a, b) =>
-  a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 
 // Photos and videos by the time they were created on the server, when CONFIG.mediaOrder asks
 // for it. Same time, or no time: by name.
@@ -255,10 +253,10 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
   document.body.classList.toggle('is-admin', admin);
   document.body.classList.toggle('is-portfolio', portfolio);
   document.body.classList.toggle('is-site', !!site);
+  if (site) showSiteMenu({ hash, path, menu: site.menu });
   setHelpContext({ canDownload, inShare: true }); // the help leaves out downloading if it's off
   const foldersByName = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
-  // On the website, a card whose "Until" date has passed is gone.
-  const folders = applyOrder(foldersByName, order?.albums).filter((f) => !site?.cards.get(f.name)?.page?.isOver);
+  const folders = applyOrder(foldersByName, order?.albums);
   // A share of one file: FileBrowser answers with the file itself, which lives at path "/". Show
   // it as a folder holding just that file.
   const single = !!listing.type && listing.type !== 'directory';
@@ -365,13 +363,9 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
 
   // The website's other cards: trips (wide, with dates) and pages without photos (the rates).
   const cardOf = (folder) => site?.cards.get(folder.name);
-  const isTrip = (folder) => !!cardOf(folder)?.page?.isTrip;
-  const isText = (folder) => !isTrip(folder) && !!cardOf(folder)?.page && cardOf(folder).empty;
-  const siteCards = (cls, chosen, make) => {
-    const list = folders.filter(chosen);
-    // Trips: the nearest first, unless Stef arranged the cards himself. No date: last.
-    const day = (f) => Number(cardOf(f).page.until || 8.64e15);
-    if (!order?.albums?.length) list.sort((a, b) => day(a) - day(b));
+  const { trips, albums: albumFolders, texts } = site
+    ? sortCards(folders, site.cards, !!order?.albums?.length) : { trips: [], albums: folders, texts: [] };
+  const siteCards = (cls, list, make) => {
     return list.length ? h('section', { class: cls }, list.map((folder) => {
       const folderPath = `${path}${folder.name}/`;
       const { page } = cardOf(folder);
@@ -384,7 +378,6 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
     })) : null;
   };
 
-  const albumFolders = folders.filter((f) => !isTrip(f) && !isText(f));
   const albums = albumFolders.length
     ? h('section', { class: 'albums', 'aria-label': 'Albums' },
         albumFolders.map((folder) => {
@@ -590,7 +583,7 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
         }) : hero;
       show(top,
         isRoot ? null : section(page?.body),
-        siteCards('trip-cards', isTrip, tripCard), albums, siteCards('text-cards', isText, textCard),
+        siteCards('trip-cards', trips, tripCard), albums, siteCards('text-cards', texts, textCard),
         grid, section(page?.after), page ? null : empty);
       if (videoCount) loadDurations(hash, photos, grid);
       currentGrid = grid;

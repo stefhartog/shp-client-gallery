@@ -1,5 +1,8 @@
 // The order of photos and videos in a folder, when Stef hasn't arranged it himself (arrange.js).
 
+export const sortByName = (a, b) =>
+  a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+
 const numberOf = (name) => {
   const m = /^(\D*)(\d{4,5})(?!\d)/.exec(name);
   return m && Number(m[2]) <= 9999 ? { prefix: m[1].toLowerCase(), n: Number(m[2]) } : null;
