@@ -76,7 +76,8 @@ The title is in `PORTFOLIO_TITLE` here and in the gallery's `config.js`; keep th
 A **new** link is published on the next run: you make it after the export. **Changes** to a share
 that's already on R2 wait until the folder has been quiet for `SETTLE_MINUTES` (newest file date or
 the newest time a folder in the share was created or changed), so an export into a live gallery
-isn't copied halfway. Meanwhile clients keep seeing the current version. Zips are per folder, so
+isn't copied halfway. Portfolios and the website wait only 10 seconds (`PORTFOLIO_SETTLE_SECONDS` in
+`publish.py`): they're edited by hand and have no zips. Meanwhile clients keep seeing the current version. Zips are per folder, so
 edits saved into their own folder (say `Edited`) only rebuild that folder's small zip.
 
 When a share stops qualifying (deleted, expired, password added, …), the publisher removes it from

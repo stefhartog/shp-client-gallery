@@ -19,6 +19,9 @@ Website/
 1. Make the folder in FileBrowser and put the texts and photos in.
 2. In `/gallery/admin`, right-click it → **Portfolio link**. That link is the website.
 
+Texts show up as soon as someone opens or refreshes the page. New photos work right away too, from the
+NAS at first; within about a minute the publisher starts putting them on R2.
+
 After that it's all in the folder: a new subfolder is a new card, and removing one removes its card.
 Covers and order work as everywhere: **Use as album cover** on a photo, **Arrange** in the folder.
 

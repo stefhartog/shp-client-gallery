@@ -66,6 +66,7 @@ OLD_PREVIEW_SIZES = ("large", "xlarge")        # copied from FileBrowser before 
 PREVIEW_VERSION = 2                            # bump to remake every share's previews
 MANIFEST_VERSION = 1
 PORTFOLIO_TITLE = "SHP - Portfolio"  # same as portfolioShare.title in public/js/config.js
+PORTFOLIO_SETTLE_SECONDS = 10  # portfolios and the website: edited by hand, and no zips to rebuild
 PREVIEW_CACHE = "public, max-age=86400"  # 1 day: caps exposure if a purge ever fails
 ZIP_CACHE = "public, max-age=3600"       # 1 hour, same reason
 
@@ -778,9 +779,10 @@ def run_once(s, dry):
         stamps = [f.get("modified") for f in files.values()] + folder_times
         times = [t for t in map(parse_time, stamps) if t]
         newest = max(times) if times else None
-        if h in published and newest and now - newest < dt.timedelta(minutes=s.settle_minutes):
+        settle = PORTFOLIO_SETTLE_SECONDS if is_portfolio(share) else s.settle_minutes * 60
+        if h in published and newest and now - newest < dt.timedelta(seconds=settle):
             if published[h].get("fingerprint") != fingerprint(files):
-                log.info("%s: latest change is only %d min old, waiting for the export to settle",
+                log.info("%s: latest change is only %d min old, waiting for the folder to settle",
                          h, (now - newest).total_seconds() // 60)
                 keep.add(h)
                 continue
