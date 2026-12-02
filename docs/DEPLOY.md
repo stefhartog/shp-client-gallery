@@ -156,17 +156,20 @@ requests a day; opening a gallery takes about 30.
 
 Cloudflare dashboard (names of menus may differ a little):
 
-1. **Workers & Pages → Create → Worker** (the "Hello World" start). Name it `shp-back-soon`, **Deploy**.
+1. **Workers & Pages → Create application → Start with Hello World!** Name it `shp-back-soon`, **Deploy**.
 2. **Edit code**: select everything in the editor, replace it with the whole of
-   `deploy/offline-worker.js`, **Deploy**.
-3. The Worker's **Settings → Domains & Routes → Add → Route**:
+   `deploy/offline-worker.js`, **Deploy**. The preview next to the editor stays empty or shows an error:
+   there is no server behind it. That's fine.
+3. The Worker's **Settings → Domains & Routes → Add → Route** (not "Custom domain": that
+   would replace the whole `files.stefhartog.com`, FileBrowser included):
    - Zone: `stefhartog.com`
    - Route: `files.stefhartog.com/gallery*` (no `https://`, and the `*` at the end)
    - Failure mode: **Fail open**. Then, over the daily limit, visitors go straight to the server.
 
 **Test it** with your phone on mobile data (Wi-Fi off: at home you go straight to the server and never
 see Cloudflare). Open a gallery: it works as usual. Stop the `shp-gallery` container on Unraid and
-refresh: the page appears. Start the container: within half a minute the gallery opens by itself.
+refresh: the page appears. Start the container: within half a minute the gallery opens by itself. (Tested
+like this on 2026-12-02: works.)
 
 To switch it off, delete the route. If only FileBrowser is down, the gallery itself shows the same
 words (`handleError` in `public/js/main.js`).
