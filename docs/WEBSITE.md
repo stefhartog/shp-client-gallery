@@ -34,7 +34,7 @@ Covers and order work as everywhere: **Use as album cover** on a photo, **Arrang
 | only a `page.md` | a line of text with an arrow, at the bottom |
 
 Once the `Until` date has passed, the card is gone. The page still opens for who has its link, with
-"This trip is over" instead of the button.
+"This trip is over" at the top and no button.
 
 The **menu** in the top bar (☰) lists *Home* and the same pages as the cards on the landing page, in the
 same order. There's nothing to keep up to date.
@@ -72,10 +72,12 @@ This folds open when someone taps the question.
 - **Settings**, which aren't shown as facts:
   - `Summary`: one sentence, on the card and under the title.
   - `Until`: the last day to show the card: `1 March 2027` or `2027-03-01`.
-  - `Button`: the text on the button to Instagram. A trip has one anyway ("Ask for a spot").
+  - `Button`: the text on the button to Instagram, at the very bottom of the page. A trip has one anyway
+    ("Ask for a spot").
   - On the landing page only: `Instagram` and `Patreon` (your name there). They're used by the
     buttons below and by the one on a trip.
-- **Every other line** at the top (`When`, `Where`, `Price`, anything) is a fact in the list.
+- **Every other line** at the top (`When`, `Where`, `Price`, anything) is a fact in the list under the title. The folder's
+  cover comes below that list.
 - `# Title` is optional; without it, the folder's name is used. On the landing page it's the big line.
 - `[photos]` on its own line puts the text after it below the photos. Without it, all text comes first.
 - `[instagram]` or `[patreon]` on its own line shows that button there, on any page; `[contact]` shows

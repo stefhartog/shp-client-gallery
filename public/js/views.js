@@ -12,7 +12,7 @@ import { downloadZip } from './zipsheet.js';
 import { isTouchDevice } from './device.js';
 import { applyOrder, openArrange } from './arrange.js';
 import { sortByName, fixCounter, byDateTaken } from './order.js';
-import { homeIntro, pageIntro, siteText, tripCard, textCard, sortCards, showSiteMenu } from './site.js';
+import { homeIntro, pageIntro, pageButton, siteText, tripCard, textCard, sortCards, showSiteMenu } from './site.js';
 import { watchMenuGesture } from './gestures.js';
 import { shareLink, removeShareLinks, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
@@ -576,13 +576,13 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
       const section = (text) => (text ? h('section', { class: 'page-section' }, siteText(text, home)) : null);
       const top = isRoot ? homeIntro(home)
         : page ? pageIntro({
-          page, home, title: page.title || title,
+          page, title: page.title || title,
           cover: photos.length ? albumCover(hash, path, listing.modified, true) : null,
         }) : hero;
       show(top,
         isRoot ? null : section(page?.body),
         siteCards('trip-cards', trips, tripCard), albums, siteCards('text-cards', texts, textCard),
-        grid, section(page?.after), page ? null : empty);
+        grid, section(page?.after), page && !isRoot ? pageButton({ page, home }) : null, page ? null : empty);
       if (videoCount) loadDurations(hash, photos, grid);
       currentGrid = grid;
       return;

@@ -144,23 +144,21 @@
 .page-intro { padding: 14px 0 0; }
 .page-intro h1 { margin: 0; font-size: clamp(28px, 4vw, 36px); font-weight: 300; line-height: 1.2; }
 .page-summary { margin: 6px 0 0; color: #b9b6b0; }
-.page-cover { position: relative; aspect-ratio: 4 / 3; margin-bottom: 20px; overflow: hidden; border-radius: var(--radius); background: var(--surface); }
+.page-cover { position: relative; aspect-ratio: 4 / 3; margin-top: 20px; overflow: hidden; border-radius: var(--radius); background: var(--surface); }
 .facts { margin: 20px 0; border-bottom: 1px solid #2b2b2b; }
 .facts > div { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid #2b2b2b; }
 .facts dt { flex: none; color: var(--muted); }
 .facts dd { margin: 0; text-align: right; }
-.page-intro .button { margin-top: 20px; }
-.page-intro .facts + .button { margin-top: 0; }
-.page-over { color: var(--muted); }
+.page-over { margin: 12px 0 0; color: var(--muted); }
 
 /* ---- Contact buttons, where a page says [instagram], [patreon] or [contact] -- */
 
 .site-contact { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
-.site-contact .button svg, .page-intro .button svg { display: block; width: 18px; height: 18px; }
+.site-contact .button svg, .page-action .button svg { display: block; width: 18px; height: 18px; }
 
 /* Phones: full-width buttons, easy to hit. */
 @media (max-width: 699px) {
-  .page-intro .button { display: flex; justify-content: center; }
+  .page-action .button { display: flex; justify-content: center; }
   .site-contact > * { flex: 1; justify-content: center; }
 }
 
@@ -171,6 +169,6 @@
   .trip-text { padding: 24px; }
   .trip-title { font-size: 28px; }
   .page-intro { padding-top: 28px; }
-  .page-cover { aspect-ratio: 3 / 2; margin-bottom: 28px; }
+  .page-cover { aspect-ratio: 3 / 2; margin-top: 28px; }
   .page-section { margin: 48px 0; }
 }

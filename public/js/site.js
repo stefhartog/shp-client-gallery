@@ -173,19 +173,23 @@ export const textCard = ({ link, title, page }) => link({ class: 'text-card' },
 export const homeIntro = (home) => h('section', { class: 'site-intro' },
   home.title ? h('h1', {}, home.title) : null, siteText(home.body, home));
 
-// The top of a page with a text: picture, title, facts and button. cover: element or null.
-export function pageIntro({ page, home, title, cover }) {
+// The top of a page with a text: title, facts and picture. cover: element or null.
+export function pageIntro({ page, title, cover }) {
+  return h('section', { class: 'page-intro' },
+    h('h1', {}, title),
+    page.settings.summary ? h('p', { class: 'page-summary' }, page.settings.summary) : null,
+    page.isOver ? h('p', { class: 'page-over' }, page.isTrip ? 'This trip is over.' : 'This is over.') : null,
+    page.facts.length ? h('dl', { class: 'facts' }, page.facts.map(([key, value]) =>
+      h('div', {}, h('dt', {}, key), h('dd', {}, value)))) : null,
+    cover ? h('div', { class: 'page-cover' }, cover) : null);
+}
+
+// The button to Instagram at the very bottom ("Ask for a spot"), or null.
+export function pageButton({ page, home }) {
   const instagram = profile('instagram', home.settings.instagram);
   const label = page.settings.button || (page.isTrip ? 'Ask for a spot' : null);
-  return h('section', { class: `page-intro${cover ? ' has-cover' : ''}` },
-    cover ? h('div', { class: 'page-cover' }, cover) : null,
-    h('div', {},
-      h('h1', {}, title),
-      page.settings.summary ? h('p', { class: 'page-summary' }, page.settings.summary) : null,
-      page.facts.length ? h('dl', { class: 'facts' }, page.facts.map(([key, value]) =>
-        h('div', {}, h('dt', {}, key), h('dd', {}, value)))) : null,
-      page.isOver ? h('p', { class: 'page-over' }, page.isTrip ? 'This trip is over.' : 'This is over.')
-        : label && instagram ? outside(instagram, 'button', icons.instagram, label) : null));
+  return label && instagram && !page.isOver
+    ? h('section', { class: 'page-section page-action' }, outside(instagram, 'button', icons.instagram, label)) : null;
 }
 
 // The buttons where a page says [instagram], [patreon] or [contact] (both). The names are in the landing
