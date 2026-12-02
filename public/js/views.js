@@ -160,7 +160,7 @@ function albumCover(hash, folderPath, modified, wide = false) {
       // per row, page at most 1200 px wide).
       const edge = lightboxLongEdge(hash, published.path, published.modified);
       if (edge > CONFIG.lightboxLongEdge) {
-        img.sizes = wide ? '(min-width: 1200px) 1136px, 100vw' : '(min-width: 1100px) min(24vw, 280px), (min-width: 700px) 32vw, 48vw';
+        img.sizes = wide ? '(min-width: 784px) 720px, 100vw' : '(min-width: 1100px) min(24vw, 280px), (min-width: 700px) 32vw, 48vw';
         img.srcset = `${grid} ${Math.round(CONFIG.deliveryLongEdge.grid * 2 / 3)}w, `
           + `${previewUrl(hash, published.path, CONFIG.lightboxSize, published.modified)} ${Math.round(edge * 2 / 3)}w`;
       }
@@ -254,6 +254,7 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
   const admin = isAdmin(hash); // Stef's own view: adds "Share link" (js/admin.js)
   document.body.classList.toggle('is-admin', admin);
   document.body.classList.toggle('is-portfolio', portfolio);
+  document.body.classList.toggle('is-site', !!site);
   setHelpContext({ canDownload, inShare: true }); // the help leaves out downloading if it's off
   const foldersByName = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
   // On the website, a card whose "Until" date has passed is gone.

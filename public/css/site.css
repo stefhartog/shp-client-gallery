@@ -1,9 +1,13 @@
 /* The website pages (js/site.js): landing page, trips, pages with text. Colours and spacing come from
    gallery.css. */
 
+/* One width for everything on the website: logo, text, cards and photos (720 px plus the page's own
+   padding). Client galleries keep the wider page. */
+.is-site { --max-width: 784px; }
+
 /* ---- Text from page.md ---------------------------------------------------- */
 
-.page-text { max-width: 720px; color: #b9b6b0; }
+.page-text { color: #b9b6b0; }
 .page-text p, .page-text ul { margin: 0 0 14px; }
 .page-text ul { padding-left: 20px; }
 .page-text li { margin-bottom: 4px; }
@@ -39,9 +43,7 @@
 .page-text summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .page-answer { padding-bottom: 4px; }
 
-/* Pages with text are one column in the middle; their photos below use the full width. */
-.page-intro, .page-section { max-width: 720px; margin-inline: auto; }
-.page-section { margin-block: 32px; }
+.page-section { margin: 32px 0; }
 
 /* ---- Landing page ---------------------------------------------------------- */
 
@@ -118,12 +120,11 @@
 
 @media (min-width: 700px) {
   .site-intro { padding: 36px 0 32px; }
-  .trip-cards { grid-template-columns: repeat(2, 1fr); }
-  .trip-card:only-child { grid-column: 1 / -1; aspect-ratio: 5 / 2; }
-  .trip-card:last-child:nth-child(odd):not(:only-child) { grid-column: 1 / -1; aspect-ratio: 5 / 2; }
+  .trip-card { aspect-ratio: 2 / 1; }
+  .is-site .albums { grid-template-columns: repeat(3, 1fr); }
   .trip-text { padding: 24px; }
   .trip-title { font-size: 28px; }
   .page-intro { padding-top: 28px; }
   .page-cover { aspect-ratio: 3 / 2; margin-bottom: 28px; }
-  .page-section { margin-block: 48px; }
+  .page-section { margin: 48px 0; }
 }

@@ -881,6 +881,17 @@ body.help-open { overflow: hidden; } /* the gallery behind it doesn't scroll */
 
 .pswp { --pswp-bg: #000; }
 
+/* A portfolio has no file name to push the counter to the left. */
+.is-portfolio .pswp__top-bar .pswp__counter { margin-right: auto; }
+
+/* Big screens: the counter, buttons and arrows stay near the photo instead of at the far edges of the
+   window. 1200px is LIGHTBOX_WIDTH in js/lightbox.js, which keeps the photo between the arrows. */
+@media (min-width: 1200px) {
+  .pswp__top-bar { left: calc((100% - 1200px) / 2); width: 1200px; }
+  .pswp__button--arrow--prev { left: calc((100% - 1200px) / 2); }
+  .pswp__button--arrow--next { right: calc((100% - 1200px) / 2); }
+}
+
 .pswp__video { display: flex; align-items: center; justify-content: center; }
 .pswp__video video { width: 100%; height: 100%; background: #000; object-fit: contain; }
 

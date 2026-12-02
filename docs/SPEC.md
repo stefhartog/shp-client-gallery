@@ -35,8 +35,9 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    - albums, and everything in a portfolio, go by name (a portfolio mixes shoots).
    `mediaOrder` in config.js changes it.
 4. **Lightbox** with PhotoSwipe: swipe on mobile, arrow keys on desktop, pinch to zoom.
-   - On computers the page is at most 1200 px wide, and the lightbox shows a photo at 80% of the window:
-     with room around it, it's clear that you see all of it. On phones both use the full width.
+   - On computers the page is at most 1200 px wide (the website 784 px), and the lightbox shows a photo
+     at 80% of the window: with room around it, it's clear that you see all of it. On big screens the
+     lightbox, with its buttons and arrows, is 1200 px wide too. On phones both use the full width.
    - Grid uses **small previews**. Lightbox uses **large previews**. Originals load only on download.
    - Preload the next and previous image.
 5. **Downloads**
