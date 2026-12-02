@@ -22,8 +22,8 @@
   <script>
     (function () {
       var hash = location.pathname.slice(new URL(document.baseURI).pathname.length).split('/')[0];
-      var look = null;
-      try { look = localStorage.getItem('shp-look-' + decodeURIComponent(hash)); } catch (e) { /* unknown */ }
+      var look = document.documentElement.hasAttribute('data-website') ? 'site' : null;
+      if (!look) try { look = localStorage.getItem('shp-look-' + decodeURIComponent(hash)); } catch (e) { /* unknown */ }
       var classes = { gallery: '', portfolio: 'is-portfolio', site: 'is-portfolio is-site' };
       document.body.className = look in classes ? classes[look] : 'look-unknown';
     })();

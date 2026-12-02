@@ -1,0 +1,20 @@
+// The website on Cloudflare (docs/WEBSITE.md, "On Cloudflare"). Only for the website: the client
+// galleries run on the server at home and don't use this file.
+{
+  "name": "shp-website", // must be the Worker's name in the Cloudflare dashboard
+  "main": "deploy/website-worker.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true, // the test address, https://shp-website.<account>.workers.dev
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    // Pages go through the Worker; the rest is served directly, which is free and unlimited.
+    "run_worker_first": ["/*", "!/assets/*", "!/css/*", "!/js/*", "!/vendor/*"]
+  },
+  "vars": {
+    // Written by the publisher.
+    "SITE_JSON": "https://dl.stefhartog.com/website/site.json",
+    // The website's real address, once it has one ("www.example.com"). Only there, search engines are let in.
+    "SITE_HOST": ""
+  }
+}

@@ -3,7 +3,7 @@
 // Every call takes a share hash. The special hash CONFIG.adminSlug ("admin") means Stef's own
 // FileBrowser login instead of a share: the same requests go to /api/... with source=files, and
 // the browser sends his FileBrowser login cookie along. No token is ever stored here.
-import { CONFIG } from './config.js';
+import { CONFIG, BASE_PATH, IS_WEBSITE } from './config.js';
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -56,8 +56,52 @@ async function getJson(endpoint, params, hash, init = {}) {
   return body;
 }
 
-export const getShareInfo = (hash) => getJson('/share/info', { hash }, hash);
-export const getListing = (hash, path) => getJson('/resources', { hash, path }, hash);
+// ---- The website on Cloudflare ----------------------------------------------------------------
+// There, everything comes from one file the publisher made (publish_website in publish.py): site.json =
+// { folders: { "/Beach/": { name, files, folders, page, cover, order } }, previews }. It's read once
+// per visit; a refresh gets the latest. FileBrowser is never asked for anything.
+
+let website = null; // promise of site.json
+
+async function fetchWebsite() {
+  let res;
+  try {
+    res = await fetch(`${BASE_PATH}site.json`, { cache: 'no-cache' });
+  } catch {
+    throw new ApiError(0, 'Network error');
+  }
+  if (!res.ok) throw new ApiError(503, 'Website not available');
+  return res.json();
+}
+
+function loadWebsite() {
+  website ||= fetchWebsite().catch((err) => { website = null; throw err; });
+  return website;
+}
+
+async function websiteFolder(path) {
+  const folder = (await loadWebsite()).folders[path];
+  if (!folder) throw new ApiError(404, 'No such page');
+  return folder;
+}
+
+// The same answers FileBrowser gives for a portfolio share.
+async function websiteListing(path) {
+  const { name, modified, page, files, folders } = await websiteFolder(path);
+  return {
+    name, modified, type: 'directory', folders,
+    files: [...files.map((f) => ({ ...f, hasPreview: true })),
+      ...(page === null ? [] : [{ name: 'page.md', type: 'text/markdown' }])],
+  };
+}
+
+// ---- Shares, folders and files ----------------------------------------------------------------
+
+export const getShareInfo = async (hash) => (IS_WEBSITE
+  ? { title: CONFIG.portfolioShare.title, disableDownload: true, hasPassword: false }
+  : getJson('/share/info', { hash }, hash));
+export const getListing = async (hash, path) => (IS_WEBSITE
+  ? websiteListing(path) : getJson('/resources', { hash, path }, hash));
 // One file with its metadata (for videos: duration, codecs).
 export const getFileInfo = (hash, path) => getJson('/resources', { hash, path, metadata: 'true' }, hash);
 
@@ -101,6 +145,11 @@ const deliveries = new Map(); // hash -> manifest, or null when the share isn't 
 export async function loadDelivery(hash) {
   if (!CONFIG.deliveryBase || isAdmin(hash)) return null;
   if (deliveries.has(hash)) return deliveries.get(hash);
+  if (IS_WEBSITE) {
+    const { previews } = await loadWebsite();
+    deliveries.set(hash, { version: 1, previews });
+    return deliveries.get(hash);
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CONFIG.deliveryTimeout);
   try {
@@ -288,6 +337,7 @@ export const zipUrl = (hash, paths) =>
 // The album cover chosen in admin mode (CONFIG.coverFile in the folder), or null if none.
 export async function getCover(hash, folderPath) {
   try {
+    if (IS_WEBSITE) return (await websiteFolder(folderPath)).cover;
     const file = await getJson('/resources', { hash, path: folderPath + CONFIG.coverFile, content: 'true' }, hash);
     return JSON.parse(file.content || '{}').cover || null;
   } catch {
@@ -295,10 +345,11 @@ export async function getCover(hash, folderPath) {
   }
 }
 
-// A small text file's contents, or null if it isn't there (the website's page.md, js/site.js).
-export async function getText(hash, path) {
+// A folder's text for the website (its page.md, js/site.js), or null if it has none.
+export async function getPage(hash, folderPath) {
   try {
-    const file = await getJson('/resources', { hash, path, content: 'true' }, hash, { cache: 'no-cache' });
+    if (IS_WEBSITE) return (await websiteFolder(folderPath)).page;
+    const file = await getJson('/resources', { hash, path: `${folderPath}page.md`, content: 'true' }, hash, { cache: 'no-cache' });
     return typeof file.content === 'string' ? file.content : null;
   } catch {
     return null;
@@ -308,6 +359,7 @@ export async function getText(hash, path) {
 // The order chosen in admin mode (CONFIG.orderFile in the folder): { albums, files }, or null.
 export async function getOrder(hash, folderPath) {
   try {
+    if (IS_WEBSITE) return (await websiteFolder(folderPath)).order;
     const file = await getJson('/resources', { hash, path: folderPath + CONFIG.orderFile, content: 'true' }, hash, { cache: 'no-cache' });
     return JSON.parse(file.content || 'null');
   } catch {

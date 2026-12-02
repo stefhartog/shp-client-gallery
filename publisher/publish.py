@@ -23,6 +23,9 @@ What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
      "zips" section appears once every folder's zip is up.
   7. Unpublishes shares that are no longer eligible (manifest first, then the rest), and purges
      every deleted or replaced URL from Cloudflare's cache.
+  8. The website (the portfolio share with a page.md at the top, docs/WEBSITE.md): writes everything
+     its pages need to website/site.json, with its own copies of the previews next to it. It then runs
+     entirely on Cloudflare and never asks this server for anything.
 
 Run once:        python publish.py
 Run forever:     python publish.py --loop          (every INTERVAL_SECONDS)
@@ -67,6 +70,7 @@ PREVIEW_VERSION = 2                            # bump to remake every share's pr
 MANIFEST_VERSION = 1
 PORTFOLIO_TITLE = "SHP - Portfolio"  # same as portfolioShare.title in public/js/config.js
 PORTFOLIO_SETTLE_SECONDS = 10  # portfolios and the website: edited by hand, and no zips to rebuild
+WEBSITE = "website"  # the website's folder on R2; same as websiteKey in public/js/config.js
 PREVIEW_CACHE = "public, max-age=86400"  # 1 day: caps exposure if a purge ever fails
 ZIP_CACHE = "public, max-age=3600"       # 1 hour, same reason
 
@@ -195,6 +199,16 @@ class FileBrowser:
             log.info("%s: %s: no original (%s), using FileBrowser's preview", share_hash, path, e.code)
             return None
 
+    def text(self, share_hash, path):
+        """A small text file's contents, or None if it isn't there."""
+        try:
+            return self._get("/public/api/resources",
+                             {"hash": share_hash, "path": path, "content": "true"}).get("content") or ""
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise
+
     def walk(self, share_hash):
         """All files of a folder share as {path: file}, through the public listing, plus the
         folders' own created/modified times. (None, None) if it's a single-file share.
@@ -236,6 +250,12 @@ class Storage:
             return
         self.r2.put_object(Bucket=self.s.r2_bucket, Key=key, Body=body,
                            ContentType=content_type, CacheControl=cache_control)
+
+    def copy(self, source, key):
+        """Copy a file within R2 (type and cache time come along); nothing is uploaded."""
+        if not self.dry:
+            self.r2.copy_object(Bucket=self.s.r2_bucket, Key=key,
+                                CopySource={"Bucket": self.s.r2_bucket, "Key": source})
 
     def upload_file(self, key, filename, content_type, cache_control, disposition):
         """A big file (a zip) from disk; boto3 splits it into parts by itself."""
@@ -710,6 +730,127 @@ def unpublish(share_hash, storage, purger, record, reason):
     purger.add(zip_url(storage, p["key"]) for z in record.get("zips", {}).values() for p in z["parts"])
 
 
+# ---- The website (docs/WEBSITE.md) --------------------------------------------------------------
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def until_of(text):
+    """The date on a page.md's "Until:" line ("1 March 2027" or "2027-03-01"), or None. Reads the lines at
+    the top like parsePage() in public/js/page.js does."""
+    for line in (text or "").lstrip("\ufeff").strip().splitlines():
+        m = re.match(r"^([A-Z][A-Za-z ]{0,24}):\s+(.+)$", line.strip())
+        if not m:
+            return None
+        if m[1].lower() != "until":
+            continue
+        value = m[2].strip()
+        iso = re.fullmatch(r"(\d{4})-(\d\d?)-(\d\d?)", value)
+        words = re.fullmatch(r"(\d\d?)\s+([A-Za-z]{3,})\.?\s+(\d{4})", value)
+        try:
+            if iso:
+                return dt.date(int(iso[1]), int(iso[2]), int(iso[3]))
+            if words:
+                return dt.date(int(words[3]), MONTHS.index(words[2][:3].lower()) + 1, int(words[1]))
+        except ValueError:  # no such month or day
+            pass
+        return None
+    return None
+
+
+def read_json(fb, share_hash, path):
+    """One of the gallery's small hidden files (.cover.json, .order.json), or {}."""
+    try:
+        value = json.loads(fb.text(share_hash, path) or "{}")
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def read_website(fb, share_hash, previews, today):
+    """Everything the website's pages need: ({folder: its listing, text, cover and order}, {photo:
+    modified}). Folders whose "Until" date has passed are left out with all that's in them, so a finished
+    trip or a template isn't on the web at all. previews: the share's previews on R2."""
+    folders, photos, queue = {}, {}, ["/"]
+    while queue:
+        path = queue.pop(0)
+        listing = fb.listing(share_hash, path)
+        files = [f for f in listing.get("files") or [] if not f.get("hidden")]
+        page = next((f["name"] for f in files if f["name"].lower() == "page.md"), None)
+        text = fb.text(share_hash, path + page) if page else None
+        if page and text is None:
+            raise RuntimeError(f"can't read {path}{page}")
+        until = until_of(text)
+        if path != "/" and until and until < today:
+            continue
+        shown = []
+        for f in sorted(files, key=lambda f: f["name"]):
+            if not is_media(f):
+                continue
+            if f["type"].startswith("video/"):
+                log.warning("website: %s%s left out: videos only work in galleries", path, f["name"])
+            elif previews.get(path + f["name"]) == f.get("modified"):
+                photos[path + f["name"]] = f["modified"]
+                shown.append({"name": f["name"], "type": f["type"], "modified": f["modified"]})
+        subfolders = sorted((d for d in listing.get("folders") or [] if not d.get("hidden")), key=lambda d: d["name"])
+        folders[path] = {
+            "name": listing.get("name"), "modified": listing.get("modified"), "page": text,
+            "cover": read_json(fb, share_hash, f"{path}.cover.json").get("cover"),
+            "order": read_json(fb, share_hash, f"{path}.order.json") or None,
+            "files": shown,
+            "folders": [{"name": d["name"], "modified": d.get("modified")} for d in subfolders],
+        }
+        queue += [f"{path}{d['name']}/" for d in subfolders]
+    for path, folder in folders.items():
+        folder["folders"] = [d for d in folder["folders"] if f"{path}{d['name']}/" in folders]
+    return folders, photos
+
+
+def publish_website(websites, published, fb, storage, purger, state):
+    """Put the website on R2 if anything changed. websites: [(hash, path, fingerprint)] of the portfolio
+    shares with a page.md at the top. Without one (share deleted, FileBrowser unreachable) the last
+    version stays up: a website shouldn't vanish because of a click in FileBrowser."""
+    record = state.get("website", {})
+    if not websites:
+        if record:
+            log.warning("website: no portfolio share with a page.md found; the last version stays up")
+        return
+    websites = sorted(websites, key=lambda w: (w[1] != record.get("path"), w[1] or "", w[0]))
+    share_hash, path, fp = websites[0]
+    if len({w[1] for w in websites}) > 1:
+        log.warning("website: several folders have a page.md at the top; using %s", path)
+    share = published.get(share_hash, {})
+    if share.get("fingerprint") != fp:
+        return  # its photos are still settling or being copied: next run
+
+    today = dt.datetime.now(dt.timezone.utc).date()
+    folders, photos = read_website(fb, share_hash, share.get("previews", {}), today)
+    content = {"version": 1, "folders": folders, "previews": {"sizes": list(PREVIEW_SIZES), "files": photos}}
+    body = json.dumps(content, separators=(",", ":"), ensure_ascii=False).encode()
+    digest = hashlib.sha256(body).hexdigest()
+    same_previews = record.get("previewVersion") == PREVIEW_VERSION
+    if record.get("digest") == digest and same_previews:
+        return
+
+    # Its own copies, so the website's address doesn't give away the share link behind it.
+    old = record.get("photos", {})
+    todo = [p for p, modified in photos.items() if old.get(p) != modified or not same_previews]
+    for p in todo:
+        for size in PREVIEW_SIZES:
+            storage.copy(preview_key(share_hash, size, p), preview_key(WEBSITE, size, p))
+        if p in old:
+            purger.add(preview_urls(storage, WEBSITE, p, old[p]))
+    storage.put(f"{WEBSITE}/site.json", body, "application/json; charset=utf-8", "no-cache")
+    purger.add([storage.url(f"{WEBSITE}/site.json")])
+    gone = [p for p in old if p not in photos]  # only now: the new site.json no longer points at them
+    storage.delete(preview_key(WEBSITE, size, p) for p in gone for size in PREVIEW_SIZES)
+    for p in gone:
+        purger.add(preview_urls(storage, WEBSITE, p, old[p]))
+    state["website"] = {"path": path, "digest": digest, "photos": photos, "previewVersion": PREVIEW_VERSION}
+    log.info("website: updated (%d pages, %d photos; %d photos copied, %d removed)",
+             len(folders), len(photos), len(todo), len(gone))
+
+
 def folder_check(items):
     """A short fingerprint of one folder's own files, "<count>-<hash>", that the gallery can work out
     from the same listing (folderCheck in public/js/api.js; both must stay identical). Per file a
@@ -754,7 +895,7 @@ def run_once(s, dry):
     now = dt.datetime.now(dt.timezone.utc)
 
     # Pass 1: decide what stays on R2 and what needs copying (listings only, quick).
-    keep, todo, refresh = set(), [], []
+    keep, todo, refresh, websites = set(), [], [], []
     for share in fb.shares():
         h = share.get("hash")
         if not h:
@@ -773,6 +914,8 @@ def run_once(s, dry):
             continue  # single-file share: nothing to publish
         if not files:
             continue  # empty folder: nothing to show yet
+        if is_portfolio(share) and any(p.lower() == "/page.md" for p in files):
+            websites.append((h, share.get("path"), fingerprint(files)))
         # A share already on R2 whose files changed waits until the folder has been quiet for
         # SETTLE_MINUTES (newest file date or folder created/modified time), so an export into a live
         # gallery isn't copied halfway. A new link goes straight away: it's made after the export.
@@ -826,8 +969,22 @@ def run_once(s, dry):
         record["expire"], record["zipChecks"], record["taken"] = expire, checks, taken
         save_state(s.state_file, state, dry)
 
-    # Pass 3: copy what's new or changed.
+    # Pass 3: copy what's new or changed. Portfolios and the website first: they're small, and shouldn't
+    # wait for a whole shoot.
+    def update_website():
+        try:
+            publish_website(websites, published, fb, storage, purger, state)
+        except Exception as e:  # must never hold up the clients' galleries
+            log.warning("website: not updated (%s); trying again next run", e)
+        purger.flush()
+        save_state(s.state_file, state, dry)
+
+    todo.sort(key=lambda item: not item[-1])
+    website_done = False
     for h, path, expire, checks, files, fp, portfolio in todo:
+        if not portfolio and not website_done:
+            update_website()
+            website_done = True
         log.info("%s: publishing %s%s (%d files)", h, path, " as portfolio" if portfolio else "", len(files))
         share_name = (path or "").rstrip("/").rsplit("/", 1)[-1] or "Gallery"
         new = publish_share(h, share_name, expire, checks, files, fb, storage, purger, published.get(h, {}), s, dry,
@@ -836,6 +993,8 @@ def run_once(s, dry):
         new["path"] = path
         published[h] = new
         save_state(s.state_file, state, dry)
+    if not website_done:
+        update_website()
     purger.flush()
     save_state(s.state_file, state, dry)
     # One line per run, so a quiet log still shows the job is alive.

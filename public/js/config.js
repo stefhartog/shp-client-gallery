@@ -84,7 +84,14 @@ export const CONFIG = {
     title: 'SHP - Portfolio', description: 'Photography by Stef Hartog',
     expires: '', disableDownload: true, quickDownload: false, sidebarLinks: [],
   },
+  // The website on Cloudflare has no share hash; this stands in for it. Its folder on R2 is called the
+  // same (WEBSITE in publish.py).
+  websiteKey: 'website',
 };
+
+// True on the website's own address on Cloudflare: deploy/website-worker.js marks the page. The scripts
+// are the same as here; only where the data comes from (api.js) and the addresses (router.js) differ.
+export const IS_WEBSITE = document.documentElement.hasAttribute('data-website');
 
 // "/gallery/" (always with a trailing slash), taken from <base href>.
 export const BASE_PATH = new URL(document.baseURI).pathname.replace(/\/?$/, '/');

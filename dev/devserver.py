@@ -1,10 +1,14 @@
 """Local dev server for the SHP client gallery. Standard library only.
 
     python dev/devserver.py            -> http://localhost:8080/gallery/<shareHash>
+    python dev/devserver.py --website  -> http://localhost:8080/  (the website as it is on Cloudflare)
 
 It does what Nginx Proxy Manager does in production:
   * /gallery/*      -> files from public/, falling back to index.html
   * everything else -> forwarded to the real FileBrowser (UPSTREAM), so the API is same-origin
+
+With --website it stands in for deploy/website-worker.js instead: index.html marked as the website,
+and /site.json from SITE_JSON.
 
 Not deployed; only public/ goes to the server.
 """
@@ -14,11 +18,14 @@ import mimetypes
 import os
 import re
 import sys
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 UPSTREAM = os.environ.get("SHP_UPSTREAM", "https://files.stefhartog.com")
+SITE_JSON = os.environ.get("SHP_SITE_JSON", "https://dl.stefhartog.com/website/site.json")
+WEBSITE = "--website" in sys.argv
 PORT = int(os.environ.get("PORT", "8080"))
 PUBLIC = (Path(__file__).resolve().parent.parent / "public").resolve()
 GALLERY_PREFIX = "/gallery/"
@@ -50,7 +57,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self):
         path = urlsplit(self.path).path
-        if path == "/" or path == "/gallery":
+        if WEBSITE:
+            if path == "/site.json":
+                # Cloudflare refuses Python's own client name.
+                request = urllib.request.Request(SITE_JSON, headers={"User-Agent": "shp-devserver"})
+                with urllib.request.urlopen(request) as res:
+                    self.send_body(res.read(), "application/json; charset=utf-8")
+            else:
+                self.serve_static(path[1:])
+        elif path == "/" or path == "/gallery":
             self.send_response(302)
             self.send_header("Location", GALLERY_PREFIX)
             self.send_header("Content-Length", "0")
@@ -66,8 +81,13 @@ class Handler(BaseHTTPRequestHandler):
         if not file.is_relative_to(PUBLIC) or not file.is_file():
             file = PUBLIC / "index.html"
         body = file.read_bytes()
+        if WEBSITE and file.name == "index.html":
+            body = body.replace(b'<html lang="en">', b'<html lang="en" data-website>').replace(b'<base href="/gallery/">', b'<base href="/">')
+        self.send_body(body, mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+
+    def send_body(self, body, content_type):
         self.send_response(200)
-        self.send_header("Content-Type", mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
@@ -125,5 +145,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Gallery: http://localhost:{PORT}/gallery/<shareHash>   (API -> {UPSTREAM})", flush=True)
+    if WEBSITE:
+        print(f"Website: http://localhost:{PORT}/   (pages from {SITE_JSON})", flush=True)
+    else:
+        print(f"Gallery: http://localhost:{PORT}/gallery/<shareHash>   (API -> {UPSTREAM})", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

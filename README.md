@@ -53,6 +53,7 @@ FileBrowser domain to it. Updating = copy the contents of `public/` to the serve
 | `public/js/savefiles.js` | Downloading a selection as separate files: iPhone through the share sheet (Save to Photos), elsewhere one after another. |
 | `public/js/welcome.js` | First visit on a device: a short welcome under the logo, pointing at it for the guide; fades away after 4 seconds. |
 | `public/js/site.js`, `page.js`, `css/site.css` | The website: landing page, trips and text pages from `page.md` files (`docs/WEBSITE.md`). |
+| `deploy/website-worker.js`, `wrangler.jsonc` | The website on Cloudflare, at its own address (`docs/WEBSITE.md`). Not used by the galleries. |
 | `public/js/order.js` | Shooting order: by date taken if known, else by name with the camera's counter restart. |
 | `public/js/arrange.js` | Admin, on a computer: drag a folder's albums and photos into your own order. |
 | `public/js/device.js` | Phone or computer, iPhone or Android, and the per-phone zip steps (shared by the zip sheet and the help). |

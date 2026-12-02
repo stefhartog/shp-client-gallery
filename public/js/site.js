@@ -1,8 +1,9 @@
 // The website: a portfolio (view-only share) whose top folder has a page.md. Its subfolders become
 // cards on the landing page; a page.md in a subfolder gives that page its text. See docs/WEBSITE.md.
 // A portfolio without page.md at the top stays a plain portfolio: none of this is used.
+// On its own address the website runs on Cloudflare; that difference is all in api.js and router.js.
 import { h, icons } from './dom.js';
-import { getListing, getText, getOrder } from './api.js';
+import { getListing, getPage, getOrder } from './api.js';
 import { parsePage, renderText } from './page.js';
 import { sortByName } from './order.js';
 import { applyOrder } from './arrange.js';
@@ -14,7 +15,7 @@ const homes = new Map(); // hash -> promise of the landing page's text
 const menus = new Map(); // hash -> promise of the menu: [{ title, path }]
 
 async function readPage(hash, folderPath) {
-  const text = await getText(hash, folderPath + FILE);
+  const text = await getPage(hash, folderPath);
   return text === null ? null : parsePage(text);
 }
 

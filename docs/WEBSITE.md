@@ -89,8 +89,54 @@ This folds open when someone taps the question.
 (only what's listed above; anything else, also HTML, is shown as plain text), and `css/site.css` is the
 look. The photos, lightbox and previews on R2 are the gallery's own.
 
+## On Cloudflare
+
+The website can also run entirely on Cloudflare, at its own address and without the server at home:
+
+```
+Website folder → publisher → R2: website/site.json + website/previews/…
+                                      ↓
+GitHub (public/) → Cloudflare Worker "shp-website" → visitor
+```
+
+- **The publisher** writes everything the pages need (texts, photos, covers, order) to one file,
+  `site.json`, with its own copies of the photos next to it. Any change in the folder shows up after its
+  next run; only while it's uploading a big new gallery it can take longer.
+- **The Worker** (`deploy/website-worker.js`, settings in `wrangler.jsonc`) serves `public/`, the same
+  files as the gallery, marked as the website. Cloudflare puts a new version live by itself on every push
+  to `main`.
+- **Pages whose `Until` date has passed aren't there at all**, with everything in them: fine for templates
+  and drafts. An old link to one says the page isn't here anymore.
+- **The share stays needed:** the publisher reads the folder through the portfolio link. If that link is
+  deleted, the last version of the website stays up and the log says so. To take the website down, remove
+  the address from the Worker.
+- **Videos are left out** (the log says which): only galleries play them.
+- The link `files.stefhartog.com/gallery/<hash>` keeps working as a preview: it shows changes right away.
+
+### Setting it up, at a test address
+
+1. Put the new `publish.py` on the server and restart `shp-publisher`. The log says
+   `website: updated (6 pages, 16 photos; …)`, and https://dl.stefhartog.com/website/site.json opens.
+2. Cloudflare dashboard → **Workers & Pages** → **Create application** → GitHub → allow access to only the
+   repository `shp-client-gallery` and pick it.
+3. Name: `shp-website` (it must be the same as in `wrangler.jsonc`). Build command: empty. Deploy command:
+   `npx wrangler deploy`. Production branch: `main`. **Save and Deploy**.
+4. Open the address it gives, `https://shp-website.<account>.workers.dev`. Search engines are kept out there.
+
+### Its real address
+
+1. Fill it in at `SITE_HOST` in `wrangler.jsonc` (lets search engines in, only there) and push.
+2. The Worker → **Settings** → **Domains & Routes** → **Add** → **Custom Domain**. Cloudflare makes the
+   DNS record. If the name has one already (an old website), write down what it says and delete it first;
+   putting it back undoes the switch.
+
+### Trying it on this PC
+
+`python dev/devserver.py --website` shows it at http://localhost:8080/, with the pages from R2.
+
+Free plan (checked December 2026): 100,000 Worker requests a day, and a visit takes about two. Scripts,
+styles and photos don't count.
+
 ## Before it goes public
 
-An address of its own, letting search engines in (`robots` in `index.html`), a title and photo when a
-link is shared in WhatsApp or on Instagram, and hosting on Cloudflare so it stays up when the server is
-off.
+An address of its own (above), and a title and photo when a link is shared in WhatsApp or on Instagram.

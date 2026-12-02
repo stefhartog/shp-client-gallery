@@ -1,6 +1,6 @@
 // Entry point: read the URL, load the share, pick the right screen.
 import { getShareInfo, getListing, getOrder, getPassword, setPassword, clearPassword, isAdmin, isPortfolio, markPrivate, loadDelivery } from './api.js';
-import { CONFIG } from './config.js';
+import { CONFIG, IS_WEBSITE } from './config.js';
 import { parseLocation, folderHref, navigate } from './router.js';
 import { showLoading, showFolder, showPassword, showMessage } from './views.js';
 import { openHelp } from './help.js';
@@ -55,6 +55,7 @@ async function render({ restore = false } = {}) {
 
   // Fast delivery manifest (R2), fetched alongside; it gives up after a moment on its own.
   const delivery = loadDelivery(hash);
+  delivery.catch(() => {}); // the website's can fail; whatever went wrong then shows up below
 
   try {
     // Admin mode has no share: Stef can always download, and there's no password.
@@ -113,6 +114,13 @@ function handleError(err, hash, path) {
     const hadPassword = !!getPassword(hash);
     clearPassword(hash);
     showPassword({ wrong: hadPassword, onSubmit: (pw) => unlock(hash, pw) });
+  } else if (err.status === 404 && IS_WEBSITE) {
+    // An old link to a trip that's over, or a typo.
+    showMessage({
+      title: 'This page isn’t here anymore',
+      text: 'It may have moved, or the trip it was about is over.',
+      link: { href: folderHref(hash, '/'), label: 'Go to the home page' },
+    });
   } else if (err.status === 404 && (path === '/' || !shareInfoCache.has(hash))) {
     // FileBrowser answers the same for an expired share and a link that never existed.
     showMessage({

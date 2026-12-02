@@ -55,6 +55,15 @@ on R2 before this get their dates on the next run, without remaking anything
   stale cached copy is never served. While any zip of a share is being rebuilt, the gallery uses
   FileBrowser's zip.
 
+## The website
+
+The portfolio share with a `page.md` at the top is the website (`docs/WEBSITE.md`). After its previews,
+the publisher also writes `website/site.json` (all its pages in one file) and `website/previews/…`, copied
+within R2. The website on Cloudflare uses only those. It reads the texts, covers and order on every run
+and only writes when something changed (`website: updated (6 pages, 16 photos; 2 photos copied, 0
+removed)`). Portfolios and the website go before client galleries, so a big shoot doesn't hold them up
+unless it's already uploading. If the share is gone, the last version stays up.
+
 ## What gets published
 
 A share is published when **all** of these hold:
