@@ -52,6 +52,9 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    the last week. FileBrowser's public API doesn't give the expiry, so it comes
    from the R2 manifest (`expire`, written by the publisher). A share that isn't on R2 yet, or
    never expires, shows no expiry.
+7d. **Server down.** A Cloudflare Worker (`deploy/offline-worker.js`) shows a "We'll be right back"
+   page in the gallery's style when the home server doesn't answer, and opens the gallery by itself
+   once it does. If only FileBrowser is down, the gallery says the same and keeps trying.
 8. **States.** Loading skeletons, an empty folder message, and clear messages for an expired or
    invalid share and a wrong password.
 

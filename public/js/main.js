@@ -113,6 +113,16 @@ function handleError(err, hash, path) {
     showMessage({ title: 'Folder not found', text: 'This folder may have been moved or renamed.' });
   } else if (err.status === 403) {
     showMessage({ title: 'No access', text: 'This gallery can’t be opened right now. Please contact Stef.' });
+  } else if (err.status >= 502) {
+    // The gallery is up but FileBrowser isn't. Same words as the page Cloudflare shows when the
+    // whole server is down (deploy/offline-worker.js), and it keeps trying too.
+    showMessage({
+      title: 'We’ll be right back',
+      text: 'The photos are safe, they’re just offline for a moment. This page opens by itself as soon as they’re back.',
+      retry: () => render(),
+    });
+    const id = renderId;
+    setTimeout(() => { if (id === renderId) render(); }, 30_000);
   } else {
     showMessage({
       title: 'Something went wrong',

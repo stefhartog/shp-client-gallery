@@ -147,6 +147,30 @@ Check (from outside your home network, e.g. a phone on mobile data, or from this
 `curl --resolve files.stefhartog.com:443:<a Cloudflare IP>`): load a gallery twice; the second
 time a preview's response headers show `cf-cache-status: HIT`.
 
+## 4c. "Back soon" page for when the server is down (Cloudflare Worker)
+
+`deploy/offline-worker.js` is a small script that runs on Cloudflare, in front of the gallery. While
+the server answers it changes nothing. If it doesn't (or takes over 8 seconds), visitors get a page in
+the gallery's style that opens the gallery by itself once the server is back. Free plan: 100,000
+requests a day; opening a gallery takes about 30.
+
+Cloudflare dashboard (names of menus may differ a little):
+
+1. **Workers & Pages → Create → Worker** (the "Hello World" start). Name it `shp-back-soon`, **Deploy**.
+2. **Edit code**: select everything in the editor, replace it with the whole of
+   `deploy/offline-worker.js`, **Deploy**.
+3. The Worker's **Settings → Domains & Routes → Add → Route**:
+   - Zone: `stefhartog.com`
+   - Route: `files.stefhartog.com/gallery*` (no `https://`, and the `*` at the end)
+   - Failure mode: **Fail open**. Then, over the daily limit, visitors go straight to the server.
+
+**Test it** with your phone on mobile data (Wi-Fi off: at home you go straight to the server and never
+see Cloudflare). Open a gallery: it works as usual. Stop the `shp-gallery` container on Unraid and
+refresh: the page appears. Start the container: within half a minute the gallery opens by itself.
+
+To switch it off, delete the route. If only FileBrowser is down, the gallery itself shows the same
+words (`handleError` in `public/js/main.js`).
+
 ## 5. Check
 
 - `https://files.stefhartog.com/gallery/<shareHash>` shows the gallery.
