@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
+import { previewUrl, fbPreviewUrl, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -109,6 +109,8 @@ async function borrowCover(img, hash, folderPath) {
 
 // An album tile's picture: the cover chosen in admin mode if there is one, else FileBrowser's
 // folder preview (its first photo), else a photo borrowed from a subfolder, else the dark tile.
+// Shares on R2 use the same photo's sharpened R2 preview instead (deliveryCover), falling back to
+// the above if that fails.
 function albumCover(hash, folderPath, modified) {
   const img = h('img', { alt: '', loading: 'lazy', draggable: 'false' });
   const folderPreview = () => {
@@ -117,10 +119,20 @@ function albumCover(hash, folderPath, modified) {
     img.onerror = () => borrowCover(img, hash, folderPath);
     img.src = previewUrl(hash, folderPath, CONFIG.gridSize, modified); // changes when the folder does
   };
-  getCover(hash, folderPath).then((name) => {
-    if (!name) return folderPreview();
+  const chosenPreview = (name) => {
     img.onerror = folderPreview; // the chosen photo was removed or renamed
     img.src = previewUrl(hash, folderPath + name, CONFIG.gridSize);
+  };
+  getCover(hash, folderPath).then((name) => {
+    const published = deliveryCover(hash, folderPath, name);
+    if (published) {
+      img.onerror = () => (name ? chosenPreview(name) : folderPreview());
+      img.src = previewUrl(hash, published.path, CONFIG.gridSize, published.modified);
+    } else if (name) {
+      chosenPreview(name);
+    } else {
+      folderPreview();
+    }
   });
   return img;
 }

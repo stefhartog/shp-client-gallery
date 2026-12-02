@@ -159,6 +159,24 @@ export function albumMedia(hash, folderPath) {
     .map((path) => ({ path, modified: files[path] }));
 }
 
+// An album's cover as published on R2: { path, modified }, or null when the share isn't on R2 (or
+// the photo isn't). chosen: the cover picked in admin mode ("SHP04821.jpg", "Sub/SHP04821.jpg", or
+// "Sub/" for that album's own cover). Without one: the album's first photo in shooting order, its
+// own photos before those of albums inside it (what FileBrowser's folder preview shows).
+export function deliveryCover(hash, folderPath, chosen) {
+  const files = deliveries.get(hash)?.previews?.files;
+  if (!files) return null;
+  if (chosen && !chosen.endsWith('/')) {
+    const path = folderPath + chosen;
+    return files[path] ? { path, modified: files[path] } : null;
+  }
+  const base = chosen ? folderPath + chosen : folderPath;
+  const photos = Object.keys(files).filter((p) => p.startsWith(base) && !/\.(mp4|m4v|mov)$/i.test(p)).sort();
+  const own = photos.filter((p) => !p.slice(base.length).includes('/'));
+  const path = own[0] || photos[0];
+  return path ? { path, modified: files[path] } : null;
+}
+
 // "Download all" from R2: the zips of this folder and of every folder below it (one zip per folder,
 // each file in exactly one zip), as [{ url, name, size, files, folder, part, parts }] in folder
 // order. null when the share has no zips on R2 (yet): then FileBrowser's zip as before.
