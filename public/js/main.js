@@ -5,6 +5,7 @@ import { parseLocation, folderHref, navigate } from './router.js';
 import { showLoading, showFolder, showPassword, showMessage } from './views.js';
 import { openHelp } from './help.js';
 import { showWelcome } from './welcome.js';
+import { loadSite } from './site.js';
 
 const shareInfoCache = new Map(); // hash → share info (it doesn't change while browsing)
 const rootNames = new Map();      // hash → name of the share's top folder
@@ -70,10 +71,14 @@ async function render({ restore = false } = {}) {
     if (path === '/') rootNames.set(hash, isAdmin(hash) ? CONFIG.adminRootName : listing.name);
     if (isAdmin(hash) && path === '/') listing.name = CONFIG.adminRootName;
 
+    // A portfolio with a page.md at the top is a website: its texts and cards.
+    const site = isPortfolio(info) ? await loadSite(hash, path, listing) : null;
+    if (stale()) return;
+
     await delivery; // previews come from R2 if this share is published
     if (stale()) return;
 
-    showFolder({ hash, path, listing, info, order, rootName: rootNames.get(hash) });
+    showFolder({ hash, path, listing, info, order, site, rootName: rootNames.get(hash) });
     rendered = { hash, path };
     if (!isAdmin(hash) && !isPortfolio(info)) showWelcome(); // first visit on this device only
     restoreScroll(restore ? history.state?.scrollY : 0);

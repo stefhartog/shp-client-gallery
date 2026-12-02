@@ -93,6 +93,9 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   - previews come from R2 like any share; the publisher never makes zips for it.
   A folder can have a client link and a portfolio link at the same time. Originals are only really
   private with the proxy rule in docs/DEPLOY.md, 4a; videos always stream the original.
+- **Website** (being tested): a portfolio whose top folder has a `page.md` gets a landing page with
+  cards for trips, genres and text pages (rates and contact), and trip pages with facts and fold-out
+  questions. Everything is in the folder; see `docs/WEBSITE.md`.
 - **R2 status** (admin mode): albums with a share link get a small cloud next to the link mark,
   read from the share's settings and its R2 manifest (`deliveryStatus` in `api.js`): check = ready
   (previews and zips on R2), dots = working (previews up, zips being built, or old previews being

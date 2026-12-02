@@ -295,6 +295,16 @@ export async function getCover(hash, folderPath) {
   }
 }
 
+// A small text file's contents, or null if it isn't there (the website's page.md, js/site.js).
+export async function getText(hash, path) {
+  try {
+    const file = await getJson('/resources', { hash, path, content: 'true' }, hash, { cache: 'no-cache' });
+    return typeof file.content === 'string' ? file.content : null;
+  } catch {
+    return null;
+  }
+}
+
 // The order chosen in admin mode (CONFIG.orderFile in the folder): { albums, files }, or null.
 export async function getOrder(hash, folderPath) {
   try {

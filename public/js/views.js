@@ -12,6 +12,7 @@ import { downloadZip } from './zipsheet.js';
 import { isTouchDevice } from './device.js';
 import { applyOrder, openArrange } from './arrange.js';
 import { fixCounter, byDateTaken } from './order.js';
+import { homeIntro, pageIntro, siteText, tripCard, textCard } from './site.js';
 import { watchMenuGesture } from './gestures.js';
 import { shareLink, removeShareLinks, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
@@ -127,7 +128,8 @@ async function borrowCover(img, hash, folderPath, useChosen = true) {
 // tile.
 // Shares on R2 use the same photo's sharpened R2 preview instead (deliveryCover), falling back to
 // the above if that fails.
-function albumCover(hash, folderPath, modified) {
+// wide: shown across the page (the website's trips) instead of as an album tile.
+function albumCover(hash, folderPath, modified, wide = false) {
   const img = h('img', { alt: '', loading: 'lazy', draggable: 'false' });
   const folderPreview = () => {
     // FileBrowser has no cover for a folder without photos of its own; borrow one from its
@@ -158,7 +160,7 @@ function albumCover(hash, folderPath, modified) {
       // .albums in gallery.css (2, 3 or 4 per row, page at most 1600 px wide).
       const edge = lightboxLongEdge(hash, published.path, published.modified);
       if (edge > CONFIG.lightboxLongEdge) {
-        img.sizes = '(min-width: 1100px) min(24vw, 390px), (min-width: 700px) 32vw, 48vw';
+        img.sizes = wide ? '100vw' : '(min-width: 1100px) min(24vw, 390px), (min-width: 700px) 32vw, 48vw';
         img.srcset = `${grid} ${Math.round(CONFIG.deliveryLongEdge.grid * 2 / 3)}w, `
           + `${previewUrl(hash, published.path, CONFIG.lightboxSize, published.modified)} ${Math.round(edge * 2 / 3)}w`;
       }
@@ -242,8 +244,9 @@ async function loadDurations(hash, items, grid) {
  * hash, path: where we are.  listing: FileBrowser's directory JSON.  info: share info JSON.
  * rootName: the share's top folder name, for the back link (may be unknown on a deep link).
  * order: the order chosen in admin mode, { albums, files }, or null (js/arrange.js).
+ * site: the website's texts and cards for this folder, or null (js/site.js).
  */
-export function showFolder({ hash, path, listing, info, rootName, order = null }) {
+export function showFolder({ hash, path, listing, info, rootName, order = null, site = null }) {
   // A portfolio: look, click through and swipe, nothing else. The top bar then has the site's name
   // instead of buttons (gallery.css), and the logo goes to its front page (main.js).
   const portfolio = isPortfolio(info);
@@ -253,7 +256,8 @@ export function showFolder({ hash, path, listing, info, rootName, order = null }
   document.body.classList.toggle('is-portfolio', portfolio);
   setHelpContext({ canDownload, inShare: true }); // the help leaves out downloading if it's off
   const foldersByName = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
-  const folders = applyOrder(foldersByName, order?.albums);
+  // On the website, a card whose "Until" date has passed is gone.
+  const folders = applyOrder(foldersByName, order?.albums).filter((f) => !site?.cards.get(f.name)?.page?.isOver);
   // A share of one file: FileBrowser answers with the file itself, which lives at path "/". Show
   // it as a folder holding just that file.
   const single = !!listing.type && listing.type !== 'directory';
@@ -292,7 +296,7 @@ export function showFolder({ hash, path, listing, info, rootName, order = null }
   // up, with the date from the name shown separately (js/names.js).
   const folderName = listing.name || rootName || 'Gallery';
   const { title, date } = splitFolderName(folderName);
-  setTitle(title);
+  setTitle(site && isRoot ? '' : site?.page?.title || title);
 
   // Back link to the parent folder: admin mode only (deep in the whole FileBrowser tree). Clients
   // use their phone's or browser's back, which the gallery's history supports.
@@ -358,14 +362,36 @@ export function showFolder({ hash, path, listing, info, rootName, order = null }
         h('p', {}, flagList(hash))));
   }
 
-  const albums = folders.length
+  // The website's other cards: trips (wide, with dates) and pages without photos (the rates).
+  const cardOf = (folder) => site?.cards.get(folder.name);
+  const isTrip = (folder) => !!cardOf(folder)?.page?.isTrip;
+  const isText = (folder) => !isTrip(folder) && !!cardOf(folder)?.page && cardOf(folder).empty;
+  const siteCards = (cls, chosen, make) => {
+    const list = folders.filter(chosen);
+    // Trips: the nearest first, unless Stef arranged the cards himself. No date: last.
+    const day = (f) => Number(cardOf(f).page.until || 8.64e15);
+    if (!order?.albums?.length) list.sort((a, b) => day(a) - day(b));
+    return list.length ? h('section', { class: cls }, list.map((folder) => {
+      const folderPath = `${path}${folder.name}/`;
+      const { page } = cardOf(folder);
+      return make({
+        link: (attrs, ...children) => internalLink(folderHref(hash, folderPath), attrs, ...children),
+        title: page.title || splitFolderName(folder.name).title,
+        page,
+        cover: () => albumCover(hash, folderPath, folder.modified, true), // only made when it's used
+      });
+    })) : null;
+  };
+
+  const albumFolders = folders.filter((f) => !isTrip(f) && !isText(f));
+  const albums = albumFolders.length
     ? h('section', { class: 'albums', 'aria-label': 'Albums' },
-        folders.map((folder) => {
+        albumFolders.map((folder) => {
           const folderPath = `${path}${folder.name}/`;
           const album = internalLink(folderHref(hash, folderPath), { class: 'album' },
             albumPicture(hash, folderPath, folder.modified),
             portfolio
-              ? h('span', { class: 'album-name' }, splitFolderName(folder.name).title)
+              ? h('span', { class: 'album-name' }, cardOf(folder)?.page?.title || splitFolderName(folder.name).title)
               : albumLabel(folder.name, albumCount(hash, folderPath)),
             admin && folder.isShared ? h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }) : null);
           if (admin) adminAlbumMenu(album, folderPath, folder.name);
@@ -552,6 +578,23 @@ export function showFolder({ hash, path, listing, info, rootName, order = null }
           h('h1', {}, 'Nothing here yet'),
           h('p', {}, 'This folder is empty. If you were expecting photos, please check back a little later.'))
       : null;
+
+    if (site) {
+      const { home, page } = site;
+      const section = (text) => (text ? h('section', { class: 'page-section' }, siteText(text, home)) : null);
+      const top = isRoot ? homeIntro(home)
+        : page ? pageIntro({
+          page, home, title: page.title || title,
+          cover: photos.length ? albumCover(hash, path, listing.modified, true) : null,
+        }) : hero;
+      show(top,
+        isRoot ? null : section(page?.body),
+        siteCards('trip-cards', isTrip, tripCard), albums, siteCards('text-cards', isText, textCard),
+        grid, section(page?.after), page ? null : empty);
+      if (videoCount) loadDurations(hash, photos, grid);
+      currentGrid = grid;
+      return;
+    }
 
     // Also tears down the previous grid, selection and buttons.
     show(hero, view === 'flagged' ? sendPanel() : albums, grid, empty);

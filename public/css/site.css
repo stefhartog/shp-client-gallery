@@ -1,0 +1,128 @@
+/* The website pages (js/site.js): landing page, trips, pages with text. Colours and spacing come from
+   gallery.css. */
+
+/* ---- Text from page.md ---------------------------------------------------- */
+
+.page-text { max-width: 680px; color: #b9b6b0; }
+.page-text p, .page-text ul { margin: 0 0 14px; }
+.page-text ul { padding-left: 20px; }
+.page-text li { margin-bottom: 4px; }
+.page-text h2 { margin: 32px 0 8px; color: var(--text); font-size: 20px; font-weight: 400; }
+.page-text strong { color: var(--text); font-weight: 600; }
+.page-text > :last-child { margin-bottom: 0; }
+
+/* "### " headings fold open. */
+.page-text details { border-top: 1px solid #2b2b2b; }
+.page-text details:last-of-type, .page-text details:has(+ :not(details)) { border-bottom: 1px solid #2b2b2b; }
+.page-text summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  color: var(--text);
+  list-style: none;
+  cursor: pointer;
+}
+.page-text summary::-webkit-details-marker { display: none; }
+.page-text summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 6px 6px 0 0;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+.page-text details[open] summary::after { transform: translateY(4px) rotate(225deg); }
+.page-text summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page-answer { padding-bottom: 4px; }
+
+.page-section { margin: 32px 0; }
+
+/* ---- Landing page ---------------------------------------------------------- */
+
+.site-intro { padding: 20px 0 24px; }
+.site-intro h1 { max-width: 16em; margin: 0 0 8px; font-size: clamp(28px, 5vw, 46px); font-weight: 300; line-height: 1.2; text-wrap: balance; }
+
+.trip-cards { display: grid; gap: var(--gap); margin-bottom: calc(var(--gap) + 4px); }
+.trip-card {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-decoration: none;
+}
+.trip-card img, .page-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%; /* wide crops of portraits: keep the face */
+}
+.trip-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgb(0 0 0 / 0.75)); }
+.trip-card:focus-visible, .text-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.trip-text { position: relative; z-index: 1; display: flex; flex-direction: column; padding: 16px; }
+.trip-when { color: var(--accent); font-size: 14px; }
+.trip-title { font-size: 24px; line-height: 1.25; }
+.trip-summary { max-width: 40em; margin-top: 4px; color: rgb(255 255 255 / 0.8); font-size: 14px; }
+
+.text-cards { display: grid; gap: var(--gap); margin-bottom: 28px; }
+.text-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-decoration: none;
+}
+.text-card-title { display: block; font-size: 16px; font-weight: 500; }
+.text-card-summary { display: block; color: var(--muted); font-size: 14px; }
+.text-card-arrow { flex: none; color: var(--muted); }
+.text-card-arrow svg { display: block; width: 18px; height: 18px; }
+@media (hover: hover) { .text-card:hover { background: var(--surface-hover); } }
+
+/* ---- A page with text (a trip, the rates) ---------------------------------- */
+
+.page-intro { padding: 14px 0 0; }
+.page-intro h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); font-weight: 300; line-height: 1.2; }
+.page-summary { margin: 6px 0 0; color: #b9b6b0; }
+.page-cover { position: relative; aspect-ratio: 4 / 3; margin-bottom: 20px; overflow: hidden; border-radius: var(--radius); background: var(--surface); }
+.facts { margin: 20px 0; border-bottom: 1px solid #2b2b2b; }
+.facts > div { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid #2b2b2b; }
+.facts dt { flex: none; color: var(--muted); }
+.facts dd { margin: 0; text-align: right; }
+.page-intro .button { margin-top: 20px; }
+.page-intro .facts + .button { margin-top: 0; }
+.page-over { color: var(--muted); }
+
+/* ---- Contact buttons, where a page says [contact] --------------------------- */
+
+.site-contact { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.site-contact .button svg, .page-intro .button svg { display: block; width: 18px; height: 18px; }
+
+/* Phones: full-width buttons, easy to hit. */
+@media (max-width: 699px) {
+  .page-intro .button { display: flex; justify-content: center; }
+  .site-contact > * { flex: 1; justify-content: center; }
+}
+
+@media (min-width: 700px) {
+  .site-intro { padding: 36px 0 32px; }
+  .trip-cards { grid-template-columns: repeat(2, 1fr); }
+  .trip-card:only-child { grid-column: 1 / -1; aspect-ratio: 5 / 2; }
+  .trip-card:last-child:nth-child(odd):not(:only-child) { grid-column: 1 / -1; aspect-ratio: 5 / 2; }
+  .trip-text { padding: 24px; }
+  .trip-title { font-size: 32px; }
+  .page-intro.has-cover { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; padding-top: 28px; }
+  .page-intro.has-cover .page-cover { margin: 0; }
+  .page-intro:not(.has-cover) > div { max-width: 680px; }
+  .page-section { margin: 48px 0; }
+}
