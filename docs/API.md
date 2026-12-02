@@ -245,7 +245,7 @@ The UI also sends a `sessionId` header (its live-update channel); not needed: th
 `expires: "30", unit: "days"` works (tested 2026-12-01: `expire` came back exactly 30 days
 ahead). Admin mode uses that for new links (`adminShareDefaults` in config.js).
 
-## Writing a small file (album covers)
+## Writing a small file (album covers, photo order)
 
 | What | Request |
 |---|---|

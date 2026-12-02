@@ -51,6 +51,9 @@ export const CONFIG = {
   // Chosen album cover: a small hidden file in the folder, {"cover": "<file name>"}. Hidden files
   // don't show in shares or their zips, but the gallery can still read this one by name.
   coverFile: '.cover.json',
+  // Order chosen with "Arrange" in admin mode, stored the same way: {"albums": [names], "files":
+  // [names]}. A folder without one goes by mediaOrder (above).
+  orderFile: '.order.json',
   // Settings for new share links: what FileBrowser's own share form sends with nothing changed
   // (captured 2026-11-30, see docs/API.md), except that links expire after 30 days.
   // Change here to change all new links. expires: '' = never.

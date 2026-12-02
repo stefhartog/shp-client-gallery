@@ -292,7 +292,17 @@ export async function getCover(hash, folderPath) {
   }
 }
 
-// ---- Admin mode only: album covers ----------------------------------------------------------
+// The order chosen in admin mode (CONFIG.orderFile in the folder): { albums, files }, or null.
+export async function getOrder(hash, folderPath) {
+  try {
+    const file = await getJson('/resources', { hash, path: folderPath + CONFIG.orderFile, content: 'true' }, hash, { cache: 'no-cache' });
+    return JSON.parse(file.content || 'null');
+  } catch {
+    return null; // none (404), or unreadable: the normal order
+  }
+}
+
+// ---- Admin mode only: album covers and order ----------------------------------------------------------
 
 async function adminWrite(method, path, body) {
   const url = apiUrl('/resources', { hash: CONFIG.adminSlug, path, ...(method === 'POST' ? { override: 'true' } : {}) });
@@ -308,6 +318,10 @@ async function adminWrite(method, path, body) {
 export const setCover = (folderPath, fileName) =>
   adminWrite('POST', folderPath + CONFIG.coverFile, JSON.stringify({ cover: fileName }));
 export const clearCover = (folderPath) => adminWrite('DELETE', folderPath + CONFIG.coverFile);
+// order: { albums, files }, or null to go back to the normal order.
+export const saveOrder = (folderPath, order) => (order
+  ? adminWrite('POST', folderPath + CONFIG.orderFile, JSON.stringify(order))
+  : adminWrite('DELETE', folderPath + CONFIG.orderFile));
 
 // ---- Admin mode only: share links (needs Stef's FileBrowser login) -------------------------
 

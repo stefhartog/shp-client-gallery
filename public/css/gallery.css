@@ -99,6 +99,52 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 
 .topbar-actions { display: flex; gap: 8px; }
 
+/* Admin: the Arrange screen (js/arrange.js). Whole photos in equal tiles, numbered. */
+.arrange-heading { margin: 0 0 12px; padding-left: var(--title-inset); font-size: 16px; font-weight: 500; }
+.arrange-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  margin-bottom: 32px;
+  counter-reset: place;
+}
+.arrange-tile {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  counter-increment: place;
+}
+.arrange-tile img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.arrange-tile::before {
+  content: counter(place);
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  left: 6px;
+  min-width: 24px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.65);
+  font-size: 12px;
+  text-align: center;
+}
+.arrange-tile:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.arrange-tile.is-dragging { opacity: 0.25; }
+.arrange-label {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 18px 10px 8px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.8));
+  font-size: 14px;
+}
+.arrange-ghost { position: fixed; z-index: 50; top: 0; left: 0; opacity: 0.9; pointer-events: none; cursor: grabbing; }
+.arrange-ghost::before { display: none; }
+
 /* Portfolio pages: the name where the buttons are otherwise. */
 .site-name { display: none; font-size: 16px; letter-spacing: 0.04em; white-space: nowrap; }
 .is-portfolio .site-name { display: block; }

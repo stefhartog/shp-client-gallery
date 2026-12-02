@@ -1,5 +1,5 @@
 // Entry point: read the URL, load the share, pick the right screen.
-import { getShareInfo, getListing, getPassword, setPassword, clearPassword, isAdmin, isPortfolio, markPrivate, loadDelivery } from './api.js';
+import { getShareInfo, getListing, getOrder, getPassword, setPassword, clearPassword, isAdmin, isPortfolio, markPrivate, loadDelivery } from './api.js';
 import { CONFIG } from './config.js';
 import { parseLocation, folderHref, navigate } from './router.js';
 import { showLoading, showFolder, showPassword, showMessage } from './views.js';
@@ -64,7 +64,8 @@ async function render({ restore = false } = {}) {
 
     // Password shares: just try. A client who already unlocked it (FileBrowser's cookie) gets in
     // straight away; otherwise the 401 brings up the password screen (see handleError).
-    const listing = await getListing(hash, path);
+    // The folder's own order, if it has one, comes along at the same time.
+    const [listing, order] = await Promise.all([getListing(hash, path), getOrder(hash, path)]);
     if (stale()) return;
     if (path === '/') rootNames.set(hash, isAdmin(hash) ? CONFIG.adminRootName : listing.name);
     if (isAdmin(hash) && path === '/') listing.name = CONFIG.adminRootName;
@@ -72,7 +73,7 @@ async function render({ restore = false } = {}) {
     await delivery; // previews come from R2 if this share is published
     if (stale()) return;
 
-    showFolder({ hash, path, listing, info, rootName: rootNames.get(hash) });
+    showFolder({ hash, path, listing, info, order, rootName: rootNames.get(hash) });
     rendered = { hash, path };
     if (!isAdmin(hash) && !isPortfolio(info)) showWelcome(); // first visit on this device only
     restoreScroll(restore ? history.state?.scrollY : 0);

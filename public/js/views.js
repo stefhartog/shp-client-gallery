@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, isPortfolio, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
+import { previewUrl, fbPreviewUrl, isPortfolio, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover, saveOrder } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -10,6 +10,7 @@ import { isFlagged, flagCount, flagList } from './flags.js';
 import { showToast, openMenu, startDownload } from './menu.js';
 import { downloadZip } from './zipsheet.js';
 import { isTouchDevice } from './device.js';
+import { applyOrder, openArrange } from './arrange.js';
 import { watchMenuGesture } from './gestures.js';
 import { shareLink, removeShareLinks, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
@@ -239,8 +240,9 @@ async function loadDurations(hash, items, grid) {
 /**
  * hash, path: where we are.  listing: FileBrowser's directory JSON.  info: share info JSON.
  * rootName: the share's top folder name, for the back link (may be unknown on a deep link).
+ * order: the order chosen in admin mode, { albums, files }, or null (js/arrange.js).
  */
-export function showFolder({ hash, path, listing, info, rootName }) {
+export function showFolder({ hash, path, listing, info, rootName, order = null }) {
   // A portfolio: look, click through and swipe, nothing else. The top bar then has the site's name
   // instead of buttons (gallery.css), and the logo goes to its front page (main.js).
   const portfolio = isPortfolio(info);
@@ -249,13 +251,15 @@ export function showFolder({ hash, path, listing, info, rootName }) {
   document.body.classList.toggle('is-admin', admin);
   document.body.classList.toggle('is-portfolio', portfolio);
   setHelpContext({ canDownload, inShare: true }); // the help leaves out downloading if it's off
-  const folders = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
+  const foldersByName = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
+  const folders = applyOrder(foldersByName, order?.albums);
   // A share of one file: FileBrowser answers with the file itself, which lives at path "/". Show
   // it as a folder holding just that file.
   const single = !!listing.type && listing.type !== 'directory';
   const files = single ? [listing] : (listing.files || []);
   // "photos" holds videos too: they share the grid, the lightbox and the selection.
-  let photos = files.filter(mediaKind).sort(CONFIG.mediaOrder === 'name' ? sortByName : byCreated).map((file) => {
+  const filesByName = files.filter(mediaKind).sort(CONFIG.mediaOrder === 'name' ? sortByName : byCreated);
+  let photos = applyOrder(filesByName, order?.files).map((file) => {
     const filePath = single ? '/' : path + file.name;
     const kind = mediaKind(file);
     return {
@@ -483,6 +487,26 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       ].filter(Boolean)
     : null;
 
+  // Admin: drag the albums and photos into another order (js/arrange.js).
+  function arrange() {
+    const picture = (src) => h('img', { alt: '', loading: 'lazy', draggable: 'false', src });
+    openArrange({
+      title,
+      albums: folders.map((f) => ({
+        name: f.name, label: splitFolderName(f.name).title, img: albumCover(hash, `${path}${f.name}/`, f.modified),
+      })),
+      photos: allPhotos.map((p) => ({ name: p.name, img: picture(p.gridSrc) })),
+      byName: { albums: foldersByName.map((f) => f.name), files: filesByName.map((f) => f.name) },
+      mount: (content, buttons) => { show(content); actions().append(buttons); window.scrollTo(0, 0); },
+      save: (newOrder) => saveOrder(path, newOrder),
+      done: (newOrder) => {
+        // Back or forward to another folder: main.js draws that one.
+        showFolder({ hash, path, listing, info, rootName, order: newOrder === undefined ? order : newOrder });
+        window.scrollTo(0, 0);
+      },
+    });
+  }
+
   let grid = null;
   let selection = null;
   let view = 'all';
@@ -537,6 +561,12 @@ export function showFolder({ hash, path, listing, info, rootName }) {
     if (photos.length) {
       normalActions.append(
         h('button', { type: 'button', class: 'button secondary', onclick: () => selection.start() }, 'Select'));
+    }
+    // Dragging needs a mouse, so not on phones.
+    if (admin && !isRoot && !single && view === 'all' && !isTouchDevice() && (photos.length > 1 || folders.length > 1)) {
+      normalActions.append(h('button', {
+        type: 'button', class: 'button secondary', title: 'Drag albums and photos into your own order', onclick: arrange,
+      }, 'Arrange'));
     }
     if (admin && !isRoot && view === 'all') {
       const btn = h('button', { type: 'button', class: 'button secondary share-link-button', 'aria-label': 'Share link', title: 'Copy a share link for this folder (makes one if needed)' },

@@ -79,7 +79,11 @@ location ~ ^/public/share/(?<shp_hash>[A-Za-z0-9_-]+)(?<shp_rest>/.*)?$ {
 `proxy.conf` is NPM's own include that forwards to the host's normal target (FileBrowser), so
 `?original=1` behaves exactly like before. The gallery itself never uses `/public/share/`.
 
-## 4a. Keep originals private on view-only shares (needed for a portfolio)
+## 4a. Keep full files private on view-only shares (optional, not in use)
+
+Stef decided on 2026-12-02 not to bother: the files on FileBrowser are already downsized exports
+meant for the public (4096 px; the real originals are ~8000 px and aren't here). Kept in case that
+ever changes.
 
 FileBrowser refuses downloads on a share with downloads off, but its preview address still gives
 the full original with `size=original` (docs/API.md, "Gotcha"). The gallery only ever asks for

@@ -51,7 +51,8 @@ FileBrowser domain to it. Updating = copy the contents of `public/` to the serve
 | `public/js/help.js` | "How this gallery works" panel, opened from the logo; pictures use the real buttons. |
 | `public/js/zipsheet.js` | On phones, the sheet before a zip download: what a zip is, this phone's steps afterwards, a warning from 1 GB. |
 | `public/js/savefiles.js` | Downloading a selection as separate files: iPhone through the share sheet (Save to Photos), elsewhere one after another. |
-| `public/js/welcome.js` | First visit on a device: a short welcome under the logo, pointing at it for the guide; fades away after 2 seconds. |
+| `public/js/welcome.js` | First visit on a device: a short welcome under the logo, pointing at it for the guide; fades away after 4 seconds. |
+| `public/js/arrange.js` | Admin, on a computer: drag a folder's albums and photos into your own order. |
 | `public/js/device.js` | Phone or computer, iPhone or Android, and the per-phone zip steps (shared by the zip sheet and the help). |
 | `public/js/admin.js` | Admin mode (`/gallery/admin`): "Share link" for folders and files, on Stef's FileBrowser login. |
 | `public/js/names.js` | Folder names for display: "2025_03_12_Anna_Studio" → "Anna Studio" + "12 March 2025". |

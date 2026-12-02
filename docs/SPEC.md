@@ -26,7 +26,8 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    on R2 (`deliveryCover` in `api.js`), with both the 640 and 1600 px versions in `srcset`: covers
    are shown bigger than grid photos (up to ~390 pt, ~780 px on a sharp screen), so the browser
    picks the smallest that's sharp on that screen.
-3. **Sorting by name**, ascending, which is shooting order.
+3. **Sorting by name**, ascending, which is shooting order, unless the folder has its own order
+   ("Arrange" below).
 4. **Lightbox** with PhotoSwipe: swipe on mobile, arrow keys on desktop, pinch to zoom.
    - Grid uses **small previews**. Lightbox uses **large previews**. Originals load only on download.
    - Preload the next and previous image.
@@ -97,6 +98,12 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   To choose one for such a folder: open it, right-click an album → "Use as cover for <folder>" uses
   that album's picture. The path is stored relative to the folder ("Sub/SHP04821.jpg", or "Sub/"
   for FileBrowser's preview of that album), so it works in admin mode and in shares alike.
+- **Arrange** (admin mode, on a computer; `js/arrange.js`): a button in a folder's top bar to drag
+  its albums and photos into another order (or click one and use the arrow keys, Home and End).
+  Stored as a hidden `.order.json` (`{"albums": [names], "files": [names]}`) in that folder, like
+  the album cover, so everyone who opens the folder sees it. Anything not in the list (added or
+  renamed later) comes after it, by name. "File name order" goes back to normal and removes the
+  file. Leaving with unsaved changes asks first. Fetched along with the folder's listing.
 - **Prepare previews** (admin mode, album menu): goes through the album and all its subfolders and
   asks FileBrowser for every grid preview (640 px) with a HEAD request, 3 at a time, so FileBrowser
   makes and caches them before a client opens the link. Progress shows in the toast. Stops if the
