@@ -113,6 +113,21 @@ GitHub (public/) → Cloudflare Worker "shp-website" → visitor
 - **Videos are left out** (the log says which): only galleries play them.
 - The link `files.stefhartog.com/gallery/<hash>` keeps working as a preview: it shows changes right away.
 
+### When a link is shared
+
+On Cloudflare, every page has its own title, text and picture for WhatsApp, Instagram and the like:
+
+- **Picture:** the page's cover (**Use as album cover**), else its first photo. The home page and pages
+  without photos, such as the rates, get the logo (`public/assets/share-logo.png`; a new logo needs a new file
+  name, or apps keep the old one). The publisher makes a wide version of the photos
+  (1200 × 630) that keeps heads whole (`SHARE_CROP` in `publish.py`).
+- **Text:** the title, with the dates of a trip and the `Summary` line. On the home page, the first line.
+
+Another cover is a new picture with a new address, so it can't be mixed up with the old one. But apps remember
+what a *link* looked like: messages already sent don't change, and a link shared recently can keep the old
+picture for a while. Facebook's Sharing Debugger (developers.facebook.com/tools/debug) makes Facebook
+and Instagram look again; for WhatsApp, share the link with `?2` behind it.
+
 ### Setting it up, at a test address
 
 1. Put the new `publish.py` on the server and restart `shp-publisher`. The log says
@@ -139,4 +154,4 @@ styles and photos don't count.
 
 ## Before it goes public
 
-An address of its own (above), and a title and photo when a link is shared in WhatsApp or on Instagram.
+An address of its own (above).

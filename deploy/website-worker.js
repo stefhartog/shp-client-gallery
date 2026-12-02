@@ -1,14 +1,21 @@
 // Cloudflare Worker: the website, running entirely on Cloudflare (docs/WEBSITE.md, "On Cloudflare").
 //
-// It serves the same files as the gallery (public/), with two differences:
+// It serves the same files as the gallery (public/), with three differences:
 //   - every page gets index.html marked as the website, so the scripts read the pages from site.json
 //     and the addresses are short (/Beach instead of /gallery/<hash>/Beach);
+//   - every page has its own title, text and picture for when its link is shared. WhatsApp, Instagram
+//     and search engines don't wait for the scripts, so those have to be in the page itself;
 //   - /site.json is what the publisher made of the Website folder.
 // Scripts, styles and pictures in public/ are served by Cloudflare without running this code. Nothing
 // here asks the server at home for anything, and it has no access to clients' files.
 //
 // Settings are in wrangler.jsonc. Cloudflare puts a new version live when main changes on GitHub.
 
+import { parsePage } from '../public/js/page.js';
+import { splitFolderName } from '../public/js/names.js';
+
+const NAME = 'Stef Hartog Photography'; // brandName in public/js/config.js
+const LOGO = '/assets/share-logo.png'; // goes with the home page and pages without photos
 const STATIC = /^\/(assets|css|js|vendor)\//;
 
 export default {
@@ -35,17 +42,69 @@ async function siteJson(request, env) {
   return new Response(found.status === 304 ? null : found.body, { status: found.status, headers: answer });
 }
 
+// What the publisher made, for the tags below. null when it can't be read: the page then goes out
+// without them, and the scripts in it deal with the rest.
+async function readSite(env) {
+  try {
+    const found = await fetch(env.SITE_JSON, {
+      headers: { 'User-Agent': 'shp-website' }, signal: AbortSignal.timeout(2000),
+    });
+    return found.ok ? await found.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+function pathOf(url) {
+  try {
+    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    return parts.length ? `/${parts.join('/')}/` : '/';
+  } catch {
+    return url.pathname; // not a proper address
+  }
+}
+
+const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// { title, tags } of a page. The title is the one the scripts give it too (setTitle in views.js).
+function describe(path, folder, url, env) {
+  const parsed = parsePage(folder.page || '');
+  const name = path === '/' ? null : parsed.title || splitFolderName(path.split('/').at(-2)).title;
+  const title = name ? `${name} · ${NAME}` : NAME;
+  const when = parsed.isTrip && parsed.facts.find(([key]) => key.toLowerCase() === 'when')[1];
+  const firstLine = path === '/' ? parsed.body.split('\n').find((line) => /^[A-Za-z]/.test(line.trim())) : null;
+  const text = [when, parsed.settings.summary || firstLine].filter(Boolean).join(' · ');
+  const tags = {
+    'og:type': 'website', 'og:site_name': NAME, 'og:title': title, 'og:url': url.origin + url.pathname,
+    ...(text ? { 'og:description': text, description: text } : {}),
+    'og:image': folder.share ? new URL(folder.share, env.SITE_JSON).href : url.origin + LOGO,
+    'og:image:width': '1200', 'og:image:height': '630', 'twitter:card': 'summary_large_image',
+  };
+  return {
+    title,
+    tags: Object.entries(tags).map(([key, value]) =>
+      `<meta ${key.startsWith('og:') ? 'property' : 'name'}="${key}" content="${escape(value)}">`).join('\n  '),
+  };
+}
+
 async function page(url, env) {
-  const index = await env.ASSETS.fetch(new URL('/', url));
+  const path = pathOf(url);
+  const [index, site] = await Promise.all([env.ASSETS.fetch(new URL('/', url)), readSite(env)]);
   if (!index.ok) return index;
+  const folder = site?.folders[path];
   const rewriter = new HTMLRewriter()
     .on('html', { element(el) { el.setAttribute('data-website', ''); } })
     .on('base', { element(el) { el.setAttribute('href', '/'); } });
+  if (folder) {
+    const { title, tags } = describe(path, folder, url, env);
+    rewriter.on('title', { element(el) { el.setInnerContent(title); el.after(`\n  ${tags}`, { html: true }); } });
+  }
   // Search engines are only welcome at the real address, not at the test address.
   if (env.SITE_HOST && url.hostname === env.SITE_HOST) {
     rewriter.on('meta[name="robots"]', { element(el) { el.remove(); } });
   }
   return rewriter.transform(new Response(index.body, {
+    status: site && !folder ? 404 : 200, // the scripts show "This page isn't here anymore"
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache',

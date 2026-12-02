@@ -67,6 +67,9 @@ PREVIEW_QUALITY = 75
 FB_SIZE = {"grid": "large", "view": "xlarge"}  # FileBrowser's stand-ins (videos; unreadable photos)
 OLD_PREVIEW_SIZES = ("large", "xlarge")        # copied from FileBrowser before 2026-12-02
 PREVIEW_VERSION = 2                            # bump to remake every share's previews
+SHARE_PICTURE = (1200, 630)                    # what WhatsApp, Instagram & co. show with a link
+SHARE_CROP = {"portrait": 0.1, "landscape": 0.3}  # how much of what's cut off goes at the top: keeps heads whole
+SHARE_VERSION = 1                              # bump to remake the website's share pictures
 MANIFEST_VERSION = 1
 PORTFOLIO_TITLE = "SHP - Portfolio"  # same as portfolioShare.title in public/js/config.js
 PORTFOLIO_SETTLE_SECONDS = 10  # portfolios and the website: edited by hand, and no zips to rebuild
@@ -349,28 +352,46 @@ def preview_urls(storage, share_hash, path, modified, sizes=PREVIEW_SIZES):
             for size in sizes]
 
 
-def make_previews(original):
-    """{size: JPEG bytes} for PREVIEWS, from an original photo's bytes. Raises if Pillow can't read
-    it (then FileBrowser's previews are used). Turned upright first (EXIF orientation), the colour
-    profile kept, so colours match the export."""
+def open_photo(original):
+    """(image, colour profile) of an original photo's bytes, turned upright (EXIF orientation). Raises if
+    Pillow can't read it."""
     img = Image.open(io.BytesIO(original))
     img = ImageOps.exif_transpose(img)
     icc = img.info.get("icc_profile")
     if img.mode != "RGB":
         img = img.convert("RGB")
         icc = icc if img.mode == "RGB" and icc and b"RGB " in icc[:24] else None
+    return img, icc
+
+
+def sharpened_jpeg(img, icc, sharpen):
+    radius, percent, threshold = sharpen
+    buf = io.BytesIO()
+    img.filter(ImageFilter.UnsharpMask(radius=radius, percent=percent, threshold=threshold)).save(
+        buf, "JPEG", quality=PREVIEW_QUALITY, subsampling=2, progressive=True, optimize=True,
+        **({"icc_profile": icc} if icc else {}))
+    return buf.getvalue()
+
+
+def make_previews(original):
+    """{size: JPEG bytes} for PREVIEWS, from an original photo's bytes. Raises if Pillow can't read
+    it (then FileBrowser's previews are used). The colour profile is kept, so colours match the export."""
+    img, icc = open_photo(original)
     out = {}
     for size, spec in PREVIEWS.items():
         scale = min(1.0, spec["edge"] / max(img.size))
         small = img if scale == 1.0 else img.resize(
             (max(1, round(img.size[0] * scale)), max(1, round(img.size[1] * scale))), Image.LANCZOS)
-        radius, percent, threshold = spec["sharpen"]
-        small = small.filter(ImageFilter.UnsharpMask(radius=radius, percent=percent, threshold=threshold))
-        buf = io.BytesIO()
-        small.save(buf, "JPEG", quality=PREVIEW_QUALITY, subsampling=2, progressive=True, optimize=True,
-                   **({"icc_profile": icc} if icc else {}))
-        out[size] = buf.getvalue()
+        out[size] = sharpened_jpeg(small, icc, spec["sharpen"])
     return out
+
+
+def make_share_picture(original):
+    """The wide picture that goes with a link to one of the website's pages, as JPEG bytes."""
+    img, icc = open_photo(original)
+    top = SHARE_CROP["portrait" if img.height > img.width else "landscape"]
+    return sharpened_jpeg(ImageOps.fit(img, SHARE_PICTURE, Image.LANCZOS, centering=(0.5, top)), icc,
+                          PREVIEWS["view"]["sharpen"])
 
 
 def is_portfolio(share):
@@ -735,26 +756,30 @@ def unpublish(share_hash, storage, purger, record, reason):
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
 
-def until_of(text):
-    """The date on a page.md's "Until:" line ("1 March 2027" or "2027-03-01"), or None. Reads the lines at
-    the top like parsePage() in public/js/page.js does."""
+def top_lines(text):
+    """The "Name: value" lines at the top of a page.md as {name in lower case: value}, read like
+    parsePage() in public/js/page.js does."""
+    found = {}
     for line in (text or "").lstrip("\ufeff").strip().splitlines():
         m = re.match(r"^([A-Z][A-Za-z ]{0,24}):\s+(.+)$", line.strip())
         if not m:
-            return None
-        if m[1].lower() != "until":
-            continue
-        value = m[2].strip()
-        iso = re.fullmatch(r"(\d{4})-(\d\d?)-(\d\d?)", value)
-        words = re.fullmatch(r"(\d\d?)\s+([A-Za-z]{3,})\.?\s+(\d{4})", value)
-        try:
-            if iso:
-                return dt.date(int(iso[1]), int(iso[2]), int(iso[3]))
-            if words:
-                return dt.date(int(words[3]), MONTHS.index(words[2][:3].lower()) + 1, int(words[1]))
-        except ValueError:  # no such month or day
-            pass
-        return None
+            break
+        found[m[1].lower()] = m[2].strip()
+    return found
+
+
+def until_of(text):
+    """The date on a page.md's "Until:" line ("1 March 2027" or "2027-03-01"), or None."""
+    value = top_lines(text).get("until", "")
+    iso = re.fullmatch(r"(\d{4})-(\d\d?)-(\d\d?)", value)
+    words = re.fullmatch(r"(\d\d?)\s+([A-Za-z]{3,})\.?\s+(\d{4})", value)
+    try:
+        if iso:
+            return dt.date(int(iso[1]), int(iso[2]), int(iso[3]))
+        if words:
+            return dt.date(int(words[3]), MONTHS.index(words[2][:3].lower()) + 1, int(words[1]))
+    except ValueError:  # no such month or day
+        pass
     return None
 
 
@@ -806,6 +831,50 @@ def read_website(fb, share_hash, previews, today):
     return folders, photos
 
 
+def cover_photo(folders, photos, path):
+    """The photo that stands for a page: its chosen cover, else its first photo, else the cover of the
+    first page inside it that has one. None without photos. (Like albumCover in public/js/views.js.)"""
+    folder = folders.get(path)
+    if not folder:
+        return None
+    chosen = folder["cover"] or ""
+    if path + chosen in photos:
+        return path + chosen
+    if chosen.endswith("/") and path + chosen in folders:
+        return cover_photo(folders, photos, path + chosen)
+    if folder["files"]:
+        return path + folder["files"][0]["name"]
+    for sub in folder["folders"]:
+        cover = cover_photo(folders, photos, f"{path}{sub['name']}/")
+        if cover:
+            return cover
+    return None
+
+
+def add_share_pictures(share_hash, folders, photos, fb, storage, known):
+    """Gives every page with photos its "share": the picture shown when its link is sent to someone. The
+    name depends on the photo, so another cover means another address and no app can show the old one
+    from memory. known: the ones already on R2. Returns the ones in use."""
+    used = set()
+    for path, folder in folders.items():
+        cover = cover_photo(folders, photos, path) if path != "/" else None
+        if not cover:  # the Worker uses the logo for the home page and pages without photos
+            continue
+        name = hashlib.sha256(f"{SHARE_VERSION}\0{cover}\0{photos[cover]}".encode()).hexdigest()[:16]
+        key = f"share/{name}.jpg"
+        if key not in known and key not in used:
+            try:
+                original = (fb.original_of_view_only(share_hash, cover)
+                            or fb.preview(share_hash, cover, FB_SIZE["view"]))
+                storage.put(f"{WEBSITE}/{key}", make_share_picture(original), "image/jpeg", PREVIEW_CACHE)
+            except Exception as e:  # the page goes without a picture; tried again on the next run
+                log.warning("website: no share picture of %s (%s)", cover, e)
+                continue
+        used.add(key)
+        folder["share"] = key
+    return used
+
+
 def publish_website(websites, published, fb, storage, purger, state):
     """Put the website on R2 if anything changed. websites: [(hash, path, fingerprint)] of the portfolio
     shares with a page.md at the top. Without one (share deleted, FileBrowser unreachable) the last
@@ -825,6 +894,8 @@ def publish_website(websites, published, fb, storage, purger, state):
 
     today = dt.datetime.now(dt.timezone.utc).date()
     folders, photos = read_website(fb, share_hash, share.get("previews", {}), today)
+    old_shares = record.get("shares", [])
+    shares = add_share_pictures(share_hash, folders, photos, fb, storage, old_shares)
     content = {"version": 1, "folders": folders, "previews": {"sizes": list(PREVIEW_SIZES), "files": photos}}
     body = json.dumps(content, separators=(",", ":"), ensure_ascii=False).encode()
     digest = hashlib.sha256(body).hexdigest()
@@ -846,7 +917,11 @@ def publish_website(websites, published, fb, storage, purger, state):
     storage.delete(preview_key(WEBSITE, size, p) for p in gone for size in PREVIEW_SIZES)
     for p in gone:
         purger.add(preview_urls(storage, WEBSITE, p, old[p]))
-    state["website"] = {"path": path, "digest": digest, "photos": photos, "previewVersion": PREVIEW_VERSION}
+    old_keys = [f"{WEBSITE}/{key}" for key in old_shares if key not in shares]
+    storage.delete(old_keys)
+    purger.add(storage.url(key) for key in old_keys)
+    state["website"] = {"path": path, "digest": digest, "photos": photos, "previewVersion": PREVIEW_VERSION,
+                        "shares": sorted(shares)}
     log.info("website: updated (%d pages, %d photos; %d photos copied, %d removed)",
              len(folders), len(photos), len(todo), len(gone))
 
