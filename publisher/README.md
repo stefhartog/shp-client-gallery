@@ -1,12 +1,32 @@
 # SHP publisher
 
-Copies every live FileBrowser share's **previews** and **"Download all" zips** to Cloudflare R2, so
+Puts every live FileBrowser share's **previews** and **"Download zip" zips** on Cloudflare R2, so
 galleries load and download from `dl.stefhartog.com` instead of the home connection (phases 1
 and 2 of `R2-DELIVERY-PLAN.md`). It runs on Unraid as a small container, every few minutes.
 
 The gallery reads `https://dl.stefhartog.com/<shareHash>/manifest.json`. If it's there, previews of
 unchanged files come from R2, and so does "Download all" once the share's zips are up; for
 everything else, the gallery uses FileBrowser as before.
+
+## Previews
+
+Made by the publisher itself from each photo's original (Pillow), tuned by eye on a phone
+(2026-12-02, with a quality test page comparing sizes, compression and sharpening):
+
+| R2 name | Use | Long edge | Sharpening (unsharp mask after resize) | JPEG |
+|---|---|---|---|---|
+| `grid` | the grid, album tiles | 640 px | low: 0.6 px, 60%, threshold 2 | quality 75, 4:2:0, progressive, sRGB kept |
+| `view` | the lightbox | 1600 px | standard: 0.8 px, 100%, threshold 2 | same |
+
+Resized with Lanczos after turning the photo upright (EXIF orientation); about 42 KB and 185 KB
+for a 4096 px export. FileBrowser's own previews (640 and 1024 px, quality 75, no sharpening, no
+colour profile) are softer, especially the lightbox's on a phone screen. **Videos** (and photos
+Pillow can't read, such as HEIC) still get FileBrowser's stills, stored under the same names.
+
+`PREVIEW_VERSION` in `publish.py` says which kind a share has. Raising it (after changing
+`PREVIEWS`) makes the next runs remake every share's previews once; the old ones are deleted and
+purged once the new manifest is up. The first version (until 2026-12-02) copied FileBrowser's
+previews as `large` and `xlarge`; the gallery still reads those from manifests that list them.
 
 ## Zips
 
@@ -75,7 +95,7 @@ All settings are environment variables. Secrets live **only** on the server.
 1. **Copy the files:** put `publish.py`, `requirements.txt` and `Dockerfile` in
    `/mnt/user/appdata/shp-publisher/src/`.
 2. **Build the image and make the data folder writable** (Unraid terminal). The image holds only
-   Python and boto3; the container reads `publish.py` from `src/` (mounted in step 4), so code
+   Python, boto3 and Pillow; the container reads `publish.py` from `src/` (mounted in step 4), so code
    updates need no rebuild. The container runs as user 99:100 (`nobody:users`), so it can't write
    to a folder Docker created as root:
    ```
@@ -113,6 +133,12 @@ leftover parts of the interrupted upload are cleared by R2's lifecycle rule).
 Only when `requirements.txt` or the `Dockerfile` changes: build again (step 2) and **recreate** the
 container (Edit → Apply, no changes needed), since a restart keeps the old image.
 
+**2026-12-02: Pillow added** (own previews). This update needs the rebuild and recreate: copy
+`publish.py` and `requirements.txt` to `src/`, build again (step 2), then Edit → Apply. The first
+runs remake every live share's previews from the originals (reading each original once; a
+1500-photo shoot is about 1.2 GB from the NAS and a few minutes of work), while the galleries keep
+working with the old previews.
+
 **Moving from the old setup** (code built into the image, before 2026-12-01): copy all three files
 to `src/`, build again (step 2), then Edit the container, add the `/app/src` path from step 4
 (Read Only) and Apply. Check: `docker exec shp-publisher ls /app/src` lists `publish.py`, and
@@ -120,8 +146,9 @@ each run ends with a `run done: …` line.
 
 ## Checks
 
-- Log: `publishing /ShpResults/... (N files)`, `copying previews of N files`, a progress line about
-  once a minute (`300 of 1925 files copied`), `building N zips`, one line per zip
+- Log: `publishing /ShpResults/... (N files)`, `making previews of N files`, a progress line about
+  once a minute (`300 of 1925 previews made`), `removing N old-style previews` (once per share
+  after a `PREVIEW_VERSION` change), `building N zips`, one line per zip
   (`zip 2026_05_26_Blaze - Jeans.zip: 7 files, 12 MB, in 0:03`), then `done in m:ss`. Every run ends
   with `run done: N shares on R2, N published, N removed`, so a quiet log still shows it's alive.
 - Each manifest carries the share link's expiry (`"expire"`, Unix seconds, `0` = never) for the
@@ -140,6 +167,6 @@ each run ends with a `run done: …` line.
 
 ## Files
 
-- `publish.py`: the whole job (standard library + `boto3`).
+- `publish.py`: the whole job (standard library + `boto3` + `Pillow`).
 - `state.json` (in `/data`): what's on R2 per share. Safe to delete: the next run then copies
   everything again.

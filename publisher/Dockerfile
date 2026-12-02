@@ -1,7 +1,7 @@
 # SHP publisher: copies live shares' previews and zips to Cloudflare R2.
 # Build on Unraid:  docker build -t shp-publisher /mnt/user/appdata/shp-publisher/src
 #
-# The image holds only Python and boto3. The code itself is NOT copied in: the container reads
+# The image holds only Python, boto3 and Pillow. The code itself is NOT copied in: the container reads
 # publish.py from the mounted folder /app/src (host: /mnt/user/appdata/shp-publisher/src, read
 # only). So an update is "copy publish.py, restart the container"; rebuild only when
 # requirements.txt changes.

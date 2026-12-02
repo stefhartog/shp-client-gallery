@@ -86,8 +86,11 @@ publisher (`publisher/`), which the gallery never calls: the front end still onl
 URLs.
 
 - **Phase 0 (done):** Cloudflare caches the gallery's FileBrowser previews (`docs/DEPLOY.md`, 4b).
-- **Phase 1 (built):** the publisher copies every live, public share's 640 and 1024 px previews to R2
-  and writes `<hash>/manifest.json`. The gallery loads the manifest (0.6 s at most) and takes a
+- **Phase 1 (built):** the publisher puts every live, public share's previews on R2 and writes
+  `<hash>/manifest.json`. Since 2026-12-02 it makes photo previews itself from the originals:
+  `grid` 640 px (low sharpening) and `view` 1600 px for the lightbox (standard sharpening), JPEG
+  quality 75, 4:2:0, sRGB kept (`publisher/README.md`, "Previews"); videos keep FileBrowser's
+  stills. The lightbox shows a `view` preview at 1600 px (`lightboxLongEdge` in `api.js`). The gallery loads the manifest (0.6 s at most) and takes a
   preview from `dl.stefhartog.com` when the file's `modified` still matches; otherwise, or if the
   R2 image fails, FileBrowser's. Password, no-download, expired and custom-alias shares
   are never published; a share stays on R2 as long as its link works.

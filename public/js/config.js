@@ -10,6 +10,10 @@ export const CONFIG = {
   gridSize: 'large',
   lightboxSize: 'xlarge',
   lightboxLongEdge: 1024,
+  // Shares on R2 have the publisher's own previews instead (publisher/publish.py, PREVIEWS):
+  // "grid" 640 px and "view" 1600 px, made from the originals and sharpened for screen.
+  deliveryPreviews: { large: 'grid', xlarge: 'view' },
+  deliveryLongEdge: { grid: 640, view: 1600 },
 
   brandName: 'Stef Hartog Photography',
 

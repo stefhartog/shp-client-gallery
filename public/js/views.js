@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
+import { previewUrl, fbPreviewUrl, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -215,6 +215,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       path: filePath,
       gridSrc: previewUrl(hash, filePath, CONFIG.gridSize, file.modified),
       lightboxSrc: previewUrl(hash, filePath, CONFIG.lightboxSize, file.modified), // for videos: the poster
+      lightboxEdge: lightboxLongEdge(hash, filePath, file.modified),
       // FileBrowser's own previews, used if an R2 preview fails to load.
       gridFallback: fbPreviewUrl(hash, filePath, CONFIG.gridSize, file.modified),
       lightboxFallback: fbPreviewUrl(hash, filePath, CONFIG.lightboxSize, file.modified),

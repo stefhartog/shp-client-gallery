@@ -116,15 +116,31 @@ export async function loadDelivery(hash) {
 
 const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/');
 
+// Which R2 preview stands in for a FileBrowser size ("large" -> "grid"), or null when this file
+// has none (share not on R2, or the file changed since). Manifests from before the publisher made
+// its own previews list FileBrowser's names, so those are still used until it redoes the share.
+function deliverySize(hash, path, size, modified) {
+  const previews = deliveries.get(hash)?.previews;
+  if (!modified || previews?.files?.[path] !== modified) return null;
+  const own = CONFIG.deliveryPreviews[size];
+  if (previews.sizes?.includes(own)) return own;
+  return previews.sizes?.includes(size) ? size : null;
+}
+
 // The preview to show: from R2 when published and unchanged, otherwise FileBrowser's.
 export const previewUrl = (hash, path, size, modified) => {
-  const previews = deliveries.get(hash)?.previews;
-  if (modified && previews?.files?.[path] === modified && previews.sizes?.includes(size)) {
+  const r2 = deliverySize(hash, path, size, modified);
+  if (r2) {
     const v = versionOf(modified);
-    return `${CONFIG.deliveryBase}/${encodeURIComponent(hash)}/previews/${size}${encodePath(path)}.jpg${v ? `?v=${v}` : ''}`;
+    return `${CONFIG.deliveryBase}/${encodeURIComponent(hash)}/previews/${r2}${encodePath(path)}.jpg${v ? `?v=${v}` : ''}`;
   }
   return fbPreviewUrl(hash, path, size, modified);
 };
+
+// The long edge of the lightbox preview previewUrl() gives, so the lightbox shows a 1600 px R2
+// preview at its full size (and allows zooming into it).
+export const lightboxLongEdge = (hash, path, modified) =>
+  CONFIG.deliveryLongEdge[deliverySize(hash, path, CONFIG.lightboxSize, modified)] || CONFIG.lightboxLongEdge;
 
 // When the share link expires, as a Date, or null (never, or not known). FileBrowser's public
 // share API doesn't say; the publisher copies it into the manifest. So a share that isn't on R2

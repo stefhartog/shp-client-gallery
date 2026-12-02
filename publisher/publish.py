@@ -11,8 +11,10 @@ What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
      time), so an export into a live gallery isn't copied halfway.
   3. Reads each share through FileBrowser's public share API (the same listing the gallery sees,
      so hidden files like .cover.json are left out and the "modified" values match exactly).
-  4. Copies FileBrowser's large (640 px) and xlarge (1024 px) preview of every photo and video to
-     R2, only for files that are new or changed, and deletes previews of files that are gone.
+  4. Makes two previews of every photo from its original and uploads them to R2: "grid" (640 px)
+     and "view" (1600 px, the lightbox), resized with Lanczos, sharpened for screen, JPEG quality 75
+     with the sRGB profile kept. Videos (and photos Pillow can't read) get FileBrowser's own stills
+     instead. Only for files that are new or changed; previews of files that are gone are deleted.
   5. Builds one uncompressed zip per folder (only that folder's own files; never split unless
      ZIP_PART_GB is set) from the originals, and uploads them. A folder's zip is only rebuilt when its
      own files change.
@@ -32,6 +34,7 @@ import argparse
 import concurrent.futures
 import datetime as dt
 import hashlib
+import io
 import json
 import logging
 import os
@@ -44,9 +47,22 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+from PIL import Image, ImageFilter, ImageOps
+
 log = logging.getLogger("publisher")
 
-PREVIEW_SIZES = ("large", "xlarge")  # 640 px grid, 1024 px lightbox (docs/API.md)
+# R2 preview sizes: our own, made from the original, tuned by eye on a phone (2026-12-02):
+# long edge, and unsharp mask after the resize (radius px, percent, threshold) like Lightroom's
+# "Sharpen for Screen" (grid: low, view: standard). JPEG quality 75, colour 4:2:0, progressive.
+PREVIEWS = {
+    "grid": {"edge": 640, "sharpen": (0.6, 60, 2)},
+    "view": {"edge": 1600, "sharpen": (0.8, 100, 2)},
+}
+PREVIEW_SIZES = tuple(PREVIEWS)
+PREVIEW_QUALITY = 75
+FB_SIZE = {"grid": "large", "view": "xlarge"}  # FileBrowser's stand-ins (videos; unreadable photos)
+OLD_PREVIEW_SIZES = ("large", "xlarge")        # copied from FileBrowser before 2026-12-02
+PREVIEW_VERSION = 2                            # bump to remake every share's previews
 MANIFEST_VERSION = 1
 PREVIEW_CACHE = "public, max-age=86400"  # 1 day: caps exposure if a purge ever fails
 ZIP_CACHE = "public, max-age=3600"       # 1 hour, same reason
@@ -293,11 +309,35 @@ def preview_key(share_hash, size, path):
     return f"{share_hash}/previews/{size}{path}.jpg"
 
 
-def preview_urls(storage, share_hash, path, modified):
+def preview_urls(storage, share_hash, path, modified, sizes=PREVIEW_SIZES):
     """The URLs the gallery uses for a file's previews (with ?v=), to purge when it changes."""
     v = version_of(modified)
     return [f"{storage.s.public_base}/{share_hash}/previews/{size}{quote_path(path)}.jpg" + (f"?v={v}" if v else "")
-            for size in PREVIEW_SIZES]
+            for size in sizes]
+
+
+def make_previews(original):
+    """{size: JPEG bytes} for PREVIEWS, from an original photo's bytes. Raises if Pillow can't read
+    it (then FileBrowser's previews are used). Turned upright first (EXIF orientation), the colour
+    profile kept, so colours match the export."""
+    img = Image.open(io.BytesIO(original))
+    img = ImageOps.exif_transpose(img)
+    icc = img.info.get("icc_profile")
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+        icc = icc if img.mode == "RGB" and icc and b"RGB " in icc[:24] else None
+    out = {}
+    for size, spec in PREVIEWS.items():
+        scale = min(1.0, spec["edge"] / max(img.size))
+        small = img if scale == 1.0 else img.resize(
+            (max(1, round(img.size[0] * scale)), max(1, round(img.size[1] * scale))), Image.LANCZOS)
+        radius, percent, threshold = spec["sharpen"]
+        small = small.filter(ImageFilter.UnsharpMask(radius=radius, percent=percent, threshold=threshold))
+        buf = io.BytesIO()
+        small.save(buf, "JPEG", quality=PREVIEW_QUALITY, subsampling=2, progressive=True, optimize=True,
+                   **({"icc_profile": icc} if icc else {}))
+        out[size] = buf.getvalue()
+    return out
 
 
 def eligible(share, now):
@@ -336,6 +376,7 @@ def publish_share(share_hash, share_name, expire, checks, files, fb, storage, pu
         built, complete = build_zips(share_hash, share_name, todo, fb, storage, s)
         zips.update(built)
     published_at = write_manifest(share_hash, storage, purger, done, zips if complete else None, expire, checks)
+    delete_old_previews(share_hash, storage, purger, record.pop("_oldPreviews", None))
     live = {p["key"] for z in zips.values() for p in z["parts"]}
     stale = [p for p in stale if p["key"] not in live]  # a rebuild with the same content keeps its key
     if stale:  # only now: the new manifest no longer points at them
@@ -346,7 +387,8 @@ def publish_share(share_hash, share_name, expire, checks, files, fb, storage, pu
     log.info("%s: done in %d:%02d; %d previews%s on R2", share_hash, took // 60, took % 60, len(done),
              f", {sum(len(z['parts']) for z in zips.values())} zips" if zips else "")
     return {"previews": done, "zips": zips, "zipsComplete": complete, "zipPartBytes": s.zip_part_bytes,
-            "publishedAt": published_at, "expire": expire, "zipChecks": checks}
+            "publishedAt": published_at, "expire": expire, "zipChecks": checks,
+            "previewVersion": PREVIEW_VERSION}
 
 
 def zips_out_of_date(record, s):
@@ -384,35 +426,52 @@ def write_manifest(share_hash, storage, purger, previews, zips, expire, checks):
 
 
 def copy_previews(share_hash, files, fb, storage, purger, record):
-    """Copy new/changed previews, remove gone ones. Returns {path: modified} of what's on R2."""
+    """Make new/changed previews, remove gone ones. Returns {path: modified} of what's on R2.
+    The record's "previewVersion" says which kind they are; an older kind is redone for every
+    file, and the old files are deleted once the new ones are up."""
     media = {p: f for p, f in files.items() if is_media(f)}
     done = dict(record.get("previews", {}))  # path -> modified already on R2
+    old = {}
+    if record.get("previewVersion") != PREVIEW_VERSION:
+        old, done = done, {}  # remake everything; the old ones go after (below)
 
     todo = [(p, f) for p, f in media.items() if done.get(p) != f.get("modified")]
     gone = [p for p in done if p not in media]
 
+    def from_filebrowser(path):
+        return {size: fb.preview(share_hash, path, FB_SIZE[size]) for size in PREVIEW_SIZES}
+
     def copy(item):
         path, f = item
         try:
-            for size in PREVIEW_SIZES:
-                body = fb.preview(share_hash, path, size)
+            bodies = None
+            if (f.get("type") or "").startswith("image/"):
+                with fb.download(share_hash, path) as res:
+                    original = res.read()
+                try:
+                    bodies = make_previews(original)
+                except Exception as e:  # not a format Pillow reads (HEIC, RAW, ...)
+                    log.info("%s: %s: using FileBrowser's preview (%s)", share_hash, path, e)
+            if bodies is None:
+                bodies = from_filebrowser(path)
+            for size, body in bodies.items():
                 storage.put(preview_key(share_hash, size, path), body, "image/jpeg", PREVIEW_CACHE)
         except urllib.error.URLError as e:
-            # FileBrowser couldn't make this preview: leave it out of the manifest (the gallery
-            # then uses FileBrowser for it) and try again next run.
+            # FileBrowser couldn't give the original or a preview: leave it out of the manifest (the
+            # gallery then uses FileBrowser for it) and try again next run.
             log.warning("%s: no preview for %s (%s)", share_hash, path, getattr(e, "code", e))
             return path, None
         return path, f.get("modified")
 
     if todo:
-        log.info("%s: copying previews of %d files", share_hash, len(todo))
+        log.info("%s: making previews of %d files", share_hash, len(todo))
     last_report = time.monotonic()
     copied = failed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=storage.s.parallel) as pool:
         for path, modified in pool.map(copy, todo):
             if time.monotonic() - last_report >= 60:  # progress about once a minute
                 last_report = time.monotonic()
-                log.info("%s: %d of %d files copied", share_hash, copied + failed, len(todo))
+                log.info("%s: %d of %d previews made", share_hash, copied + failed, len(todo))
             if modified is None:
                 failed += 1
                 continue
@@ -428,9 +487,23 @@ def copy_previews(share_hash, files, fb, storage, purger, record):
             purger.add(preview_urls(storage, share_hash, p, done.pop(p)))
 
     if todo:
-        log.info("%s: previews done, %d copied%s", share_hash, copied,
+        log.info("%s: previews done, %d made%s", share_hash, copied,
                  f" ({failed} without preview, retried next run)" if failed else "")
+    if old:
+        # The previous kind of previews, now replaced. Safe to delete only after the new manifest is
+        # up, so this returns them for publish_share to remove at that point.
+        record["_oldPreviews"] = old
     return done
+
+
+def delete_old_previews(share_hash, storage, purger, old):
+    """Removes the previous kind of previews (and any of their cached copies)."""
+    if not old:
+        return
+    log.info("%s: removing %d old-style previews", share_hash, len(old))
+    storage.delete(k for size in OLD_PREVIEW_SIZES for k in storage.keys_under(f"{share_hash}/previews/{size}/"))
+    for p, modified in old.items():
+        purger.add(preview_urls(storage, share_hash, p, modified, OLD_PREVIEW_SIZES))
 
 
 # ---- Zips: one per folder, with only that folder's own files (R2-DELIVERY-PLAN.md, section 2) ----
@@ -554,8 +627,9 @@ def unpublish(share_hash, storage, purger, record, reason):
     storage.delete([manifest])  # first: the gallery falls back to FileBrowser straight away
     storage.delete(k for k in storage.keys_under(f"{share_hash}/") if k != manifest)
     purger.add([storage.url(manifest)])
+    sizes = PREVIEW_SIZES if record.get("previewVersion") == PREVIEW_VERSION else OLD_PREVIEW_SIZES
     for p, modified in record.get("previews", {}).items():
-        purger.add(preview_urls(storage, share_hash, p, modified))
+        purger.add(preview_urls(storage, share_hash, p, modified, sizes))
     purger.add(zip_url(storage, p["key"]) for z in record.get("zips", {}).values() for p in z["parts"])
 
 
@@ -640,7 +714,8 @@ def run_once(s, dry):
         record = published.get(h, {})
         expire = int(share.get("expire") or 0)
         checks = zip_checks(files) if s.zips else {}
-        if record.get("fingerprint") != fp or zips_out_of_date(record, s):
+        if (record.get("fingerprint") != fp or zips_out_of_date(record, s)
+                or record.get("previewVersion") != PREVIEW_VERSION):
             todo.append((h, share.get("path"), expire, checks, files, fp))
         elif record.get("expire") != expire or record.get("zipChecks", {}) != checks:
             refresh.append((h, expire, checks))

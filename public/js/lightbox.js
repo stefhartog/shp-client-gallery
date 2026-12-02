@@ -84,7 +84,7 @@ function actOnTouchRelease(pswp, actions) {
 // if not we guess 2:3 portrait, and correct it once the large preview arrives.
 function displaySize(photo) {
   // Videos are real full-size video, so let them fill the screen; photos stop at the preview size.
-  const longEdge = photo.kind === 'video' ? 1920 : CONFIG.lightboxLongEdge;
+  const longEdge = photo.kind === 'video' ? 1920 : (photo.lightboxEdge || CONFIG.lightboxLongEdge);
   if (!photo.width) return { width: Math.round(longEdge * 2 / 3), height: longEdge };
   const scale = longEdge / Math.max(photo.width, photo.height);
   return { width: Math.round(photo.width * scale), height: Math.round(photo.height * scale) };
@@ -209,6 +209,7 @@ export function openLightbox({ photos, index, grid, hash, canDownload, extraItem
     if (isError && photo0?.lightboxFallback && photo0.lightboxSrc !== photo0.lightboxFallback) {
       // An R2 preview that fails: show FileBrowser's instead.
       photo0.lightboxSrc = photo0.lightboxFallback;
+      photo0.lightboxEdge = CONFIG.lightboxLongEdge;
       pswp.refreshSlideContent(content.index);
       return;
     }
