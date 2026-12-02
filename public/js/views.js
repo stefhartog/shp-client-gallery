@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
+import { previewUrl, fbPreviewUrl, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -79,26 +79,39 @@ function mediaKind(file) {
   return null;
 }
 
-// A cover for a folder that has only subfolders: the first photo found by going into the first
-// subfolder (in name order), up to a few levels deep. Costs one small listing per level, and
-// only for folders that have no photos of their own.
+// A folder that has only subfolders shows the cover chosen for one of them: the first, in name
+// order, that has one. As a path from folderPath ("Sub/SHP04821.jpg"), or null if none has.
+async function chosenBelow(hash, folderPath, names) {
+  for (const name of names) {
+    const chosen = await getCover(hash, `${folderPath}${name}/`);
+    if (chosen) return `${name}/${chosen}`;
+  }
+  return null;
+}
+
+// A cover for a folder that has only subfolders: a cover chosen for one of them, else the first
+// photo found by going into the first subfolder (in name order), up to a few levels deep. Costs a
+// few small requests, and only for folders that have no photos of their own.
+// useChosen false: skip the chosen ones (the photo it pointed to turned out to be gone).
 const COVER_DEPTH = 3;
-async function findCover(hash, folderPath, depth = COVER_DEPTH) {
+async function findCover(hash, folderPath, useChosen, depth = COVER_DEPTH) {
   const listing = await getListing(hash, folderPath);
   const photo = (listing.files || []).filter((f) => mediaKind(f) === 'photo').sort(sortByName)[0];
   if (photo) return { path: `${folderPath}${photo.name}`, modified: photo.modified };
   if (depth <= 1) return null;
-  const sub = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName)[0];
-  return sub ? findCover(hash, `${folderPath}${sub.name}/`, depth - 1) : null;
+  const subs = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
+  const chosen = useChosen && await chosenBelow(hash, folderPath, subs.map((f) => f.name));
+  if (chosen) return { path: folderPath + chosen, chosen: true };
+  return subs.length ? findCover(hash, `${folderPath}${subs[0].name}/`, useChosen, depth - 1) : null;
 }
 
-async function borrowCover(img, hash, folderPath) {
+async function borrowCover(img, hash, folderPath, useChosen = true) {
   img.onerror = null; // only try once
   img.style.visibility = 'hidden';
   try {
-    const cover = await findCover(hash, folderPath);
+    const cover = await findCover(hash, folderPath, useChosen);
     if (cover && img.isConnected) {
-      img.onerror = () => img.remove();
+      img.onerror = () => (cover.chosen ? borrowCover(img, hash, folderPath, false) : img.remove());
       img.onload = () => { img.style.visibility = ''; };
       img.src = previewUrl(hash, cover.path, CONFIG.gridSize, cover.modified);
       return;
@@ -108,7 +121,8 @@ async function borrowCover(img, hash, folderPath) {
 }
 
 // An album tile's picture: the cover chosen in admin mode if there is one, else FileBrowser's
-// folder preview (its first photo), else a photo borrowed from a subfolder, else the dark tile.
+// folder preview (its first photo), else one borrowed from a subfolder (findCover), else the dark
+// tile.
 // Shares on R2 use the same photo's sharpened R2 preview instead (deliveryCover), falling back to
 // the above if that fails.
 function albumCover(hash, folderPath, modified) {
@@ -123,8 +137,13 @@ function albumCover(hash, folderPath, modified) {
     img.onerror = folderPreview; // the chosen photo was removed or renamed
     img.src = previewUrl(hash, folderPath + name, CONFIG.gridSize);
   };
-  getCover(hash, folderPath).then((name) => {
-    const published = deliveryCover(hash, folderPath, name);
+  getCover(hash, folderPath).then(async (name) => {
+    let published = deliveryCover(hash, folderPath, name);
+    if (!name) {
+      const subs = deliverySubfolders(hash, folderPath).sort((a, b) => sortByName({ name: a }, { name: b }));
+      const below = await chosenBelow(hash, folderPath, subs);
+      if (below) published = deliveryCover(hash, folderPath, below) || published;
+    }
     if (published) {
       img.onerror = () => {
         img.removeAttribute('srcset'); // or it would keep overriding the fallback's src
@@ -333,8 +352,8 @@ export function showFolder({ hash, path, listing, info, rootName }) {
             albumLabel(folder.name, albumCount(hash, folderPath)),
             admin && folder.isShared ? h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }) : null);
           if (admin) adminAlbumMenu(album, folderPath, folder.name);
-          if (admin && folder.isShared) r2Status(album, folderPath);
           else if (canDownload) clientAlbumMenu(album, folderPath, folder);
+          if (admin && folder.isShared) r2Status(album, folderPath);
           return album;
         }))
     : null;

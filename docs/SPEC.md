@@ -80,8 +80,10 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   name, expired). The same words head the album's menu.
 - **Album covers** (admin mode): "Use as album cover" on a photo or video in the menu. Stored as a
   hidden `.cover.json` (`{"cover": "<file name>"}`) in that folder; album tiles use it for
-  everyone, falling back to FileBrowser's first photo (or a subfolder's) when there is none.
-  For a folder that holds only albums: right-click an album → "Use as cover for <folder>" uses
+  everyone, falling back to FileBrowser's first photo when there is none. A folder that holds only
+  albums and has no cover of its own shows the cover chosen for one of them (the first in name
+  order that has one), else the first photo of the first album.
+  To choose one for such a folder: open it, right-click an album → "Use as cover for <folder>" uses
   that album's picture. The path is stored relative to the folder ("Sub/SHP04821.jpg", or "Sub/"
   for FileBrowser's preview of that album), so it works in admin mode and in shares alike.
 - **Prepare previews** (admin mode, album menu): goes through the album and all its subfolders and

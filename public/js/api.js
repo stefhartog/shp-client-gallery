@@ -177,6 +177,15 @@ export function deliveryCover(hash, folderPath, chosen) {
   return path ? { path, modified: files[path] } : null;
 }
 
+// The names of the albums inside a published folder that has no photos or videos of its own; []
+// for any other folder (so its cover comes from its own photos), or when the share isn't on R2.
+export function deliverySubfolders(hash, folderPath) {
+  const files = deliveries.get(hash)?.previews?.files || {};
+  const inside = Object.keys(files).filter((p) => p.startsWith(folderPath)).map((p) => p.slice(folderPath.length));
+  if (inside.some((p) => !p.includes('/'))) return [];
+  return [...new Set(inside.map((p) => p.split('/')[0]))];
+}
+
 // Admin: where a share stands on R2, from its settings and its manifest (the publisher writes the
 // manifest when a share is completely done, so there's no percentage). { state, text }, state one
 // of ready / working / waiting / off; null when it can't be told (R2 unreachable).
