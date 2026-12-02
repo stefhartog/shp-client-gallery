@@ -166,6 +166,13 @@ document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('.tile, .album, .pswp')) e.preventDefault();
 });
 
+// The browser's own dragging of photos and links, which on an iPhone takes over when a finger stays
+// down: the hold and drag that selects photos (grid.js) would stop.
+document.addEventListener('dragstart', (e) => {
+  const el = e.target.nodeType === Node.ELEMENT_NODE ? e.target : e.target.parentElement;
+  if (el?.closest('.tile, .album, .pswp')) e.preventDefault();
+});
+
 // iPhone Safari can still pinch-zoom a page despite touch-action; its own gesture events stop it.
 // The lightbox is left alone: PhotoSwipe does its own zooming there.
 for (const type of ['gesturestart', 'gesturechange']) {

@@ -771,6 +771,10 @@ body.help-open { overflow: hidden; } /* the gallery behind it doesn't scroll */
   -webkit-user-select: none;
   user-select: none;
 }
+/* iPhone: holding a link picks it up to drag it elsewhere, which would end our own hold and drag.
+   Photos and albums are links, so this has to be on them too, not only on the pictures inside.
+   (main.js also stops it, for Safari versions that ignore this.) */
+.tile, .album { -webkit-user-drag: none; }
 
 /* ---- Soft save protection: no long-press "Save image" callout, no drag --- */
 

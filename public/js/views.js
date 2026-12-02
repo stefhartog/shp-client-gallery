@@ -380,7 +380,7 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
     ? h('section', { class: 'albums', 'aria-label': 'Albums' },
         albumFolders.map((folder) => {
           const folderPath = `${path}${folder.name}/`;
-          const album = internalLink(folderHref(hash, folderPath), { class: 'album' },
+          const album = internalLink(folderHref(hash, folderPath), { class: 'album', draggable: 'false' },
             albumPicture(hash, folderPath, folder.modified),
             portfolio
               ? h('span', { class: 'album-name' }, cardOf(folder)?.page?.title || splitFolderName(folder.name).title)

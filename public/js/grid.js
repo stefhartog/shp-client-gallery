@@ -67,6 +67,7 @@ export function createGrid(items, handlers) {
     tile.className = item.kind === 'video' ? 'tile video' : 'tile';
     tile.dataset.index = index;
     tile.href = item.gridSrc; // a real link for keyboard users; the click is intercepted
+    tile.draggable = false; // or an iPhone picks the link up halfway through a hold and drag
     tile.setAttribute('aria-label', `${item.kind === 'video' ? 'Video' : 'Photo'} ${index + 1}: ${item.name}`);
 
     const img = new Image();
