@@ -72,6 +72,12 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   **Remove share link** (album menu, when the album has one; photo menu): after a confirm, deletes
   every share link of that folder or file (`DELETE /api/share?hash=…`); the publisher takes it off
   R2 on its next run.
+- **R2 status** (admin mode): albums with a share link get a small cloud next to the link mark,
+  read from the share's settings and its R2 manifest (`deliveryStatus` in `api.js`): check = ready
+  (previews and zips on R2), dots = working (previews up, zips being built, or old previews being
+  remade), outline = waiting (publisher not done yet; the manifest only appears when a share is
+  complete, so there's no percentage), slashed = not on R2 (password, downloads off, custom link
+  name, expired). The same words head the album's menu.
 - **Album covers** (admin mode): "Use as album cover" on a photo or video in the menu. Stored as a
   hidden `.cover.json` (`{"cover": "<file name>"}`) in that folder; album tiles use it for
   everyone, falling back to FileBrowser's first photo (or a subfolder's) when there is none.

@@ -177,6 +177,34 @@ export function deliveryCover(hash, folderPath, chosen) {
   return path ? { path, modified: files[path] } : null;
 }
 
+// Admin: where a share stands on R2, from its settings and its manifest (the publisher writes the
+// manifest when a share is completely done, so there's no percentage). { state, text }, state one
+// of ready / working / waiting / off; null when it can't be told (R2 unreachable).
+export async function deliveryStatus(share) {
+  const off = (why) => ({ state: 'off', text: `Not on R2: ${why}` });
+  if (share.hasPassword) return off('it has a password');
+  if (share.disableDownload) return off('downloads are off');
+  if (share.customHash) return off('it has a custom link name');
+  if (share.expire && share.expire * 1000 <= Date.now()) return off('the link has expired');
+  if (!CONFIG.deliveryBase) return null;
+  let manifest = null;
+  try {
+    const res = await fetch(`${CONFIG.deliveryBase}/${encodeURIComponent(share.hash)}/manifest.json`, {
+      cache: 'no-cache', credentials: 'omit',
+    });
+    if (res.ok) manifest = await res.json();
+    else if (res.status !== 404) return null;
+  } catch {
+    return null;
+  }
+  if (!manifest) return { state: 'waiting', text: 'Waiting: the publisher hasn’t finished this one yet' };
+  if (!manifest.previews?.sizes?.includes(CONFIG.deliveryPreviews[CONFIG.lightboxSize])) {
+    return { state: 'working', text: 'Working: old previews, being remade' };
+  }
+  if (!manifest.zips) return { state: 'working', text: 'Working: previews ready, zips being built' };
+  return { state: 'ready', text: 'Ready: previews and zips on R2' };
+}
+
 // "Download all" from R2: the zips of this folder and of every folder below it (one zip per folder,
 // each file in exactly one zip), as [{ url, name, size, files, folder, part, parts }] in folder
 // order. null when the share has no zips on R2 (yet): then FileBrowser's zip as before.

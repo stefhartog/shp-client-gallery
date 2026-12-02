@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
+import { previewUrl, fbPreviewUrl, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -333,6 +333,7 @@ export function showFolder({ hash, path, listing, info, rootName }) {
             albumLabel(folder.name, albumCount(hash, folderPath)),
             admin && folder.isShared ? h('span', { class: 'album-shared', title: 'Has a share link', html: icons.link }) : null);
           if (admin) adminAlbumMenu(album, folderPath, folder.name);
+          if (admin && folder.isShared) r2Status(album, folderPath);
           else if (canDownload) clientAlbumMenu(album, folderPath, folder);
           return album;
         }))
@@ -351,6 +352,23 @@ export function showFolder({ hash, path, listing, info, rootName }) {
     }
   }
 
+  // Admin: a small cloud next to the link mark, saying where the album's share stands on R2
+  // (ready / working / waiting / not on R2, and why). The same words head the album's menu.
+  const R2_ICONS = { ready: icons.cloudReady, working: icons.cloudWorking, waiting: icons.cloudWaiting, off: icons.cloudOff };
+  async function r2Status(album, folderPath) {
+    album.querySelector('.album-r2')?.remove();
+    delete album.dataset.r2;
+    try {
+      const shares = await getSharesFor(folderPath);
+      const live = shares.find((s) => !s.expire || s.expire * 1000 > Date.now()) || shares[0];
+      const status = live && await deliveryStatus(live);
+      if (!status || !album.isConnected) return;
+      album.dataset.r2 = status.text;
+      album.dataset.r2State = status.state;
+      album.append(h('span', { class: `album-r2 is-${status.state}`, title: status.text, html: R2_ICONS[status.state] }));
+    } catch { /* no status then; the album works as before */ }
+  }
+
   // Admin: right-click / long-press on an album offers its share link.
   function adminAlbumMenu(album, folderPath, name) {
     const press = watchMenuGesture(album, (x, y) => openMenu({
@@ -358,11 +376,17 @@ export function showFolder({ hash, path, listing, info, rootName }) {
       x,
       y,
       items: [
+        album.dataset.r2 && { label: album.dataset.r2, icon: R2_ICONS[album.dataset.r2State], disabled: true, action: () => {} },
         { label: 'Open', icon: icons.expand, action: () => navigate(folderHref(hash, folderPath)) },
-        { label: 'Share link', icon: icons.link, action: () => shareLink(folderPath, name, x, y).then((s) => s && markShared(album)) },
+        { label: 'Share link', icon: icons.link, action: () => shareLink(folderPath, name, x, y).then((s) => { if (s) { markShared(album); r2Status(album, folderPath); } }) },
         album.querySelector('.album-shared') && {
           label: 'Remove share link', icon: icons.close,
-          action: () => removeShareLinks(folderPath, splitFolderName(name).title).then((done) => done && album.querySelector('.album-shared')?.remove()),
+          action: () => removeShareLinks(folderPath, splitFolderName(name).title).then((done) => {
+            if (!done) return;
+            album.querySelector('.album-shared')?.remove();
+            album.querySelector('.album-r2')?.remove();
+            delete album.dataset.r2;
+          }),
         },
         coverItem(album),
         { label: 'Prepare previews', icon: icons.grid, action: () => preparePreviews(folderPath, splitFolderName(name).title) },
