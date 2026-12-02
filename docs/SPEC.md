@@ -24,7 +24,7 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    mode) plain cards stand in and there is no count.
    The cover itself (chosen in admin mode, or the album's first photo) also comes from R2 for shares
    on R2 (`deliveryCover` in `api.js`), with both the 640 and 1600 px versions in `srcset`: covers
-   are shown bigger than grid photos (up to ~390 pt, ~780 px on a sharp screen), so the browser
+   are shown bigger than grid photos (up to ~370 pt, ~740 px on a sharp screen), so the browser
    picks the smallest that's sharp on that screen.
 3. **Shooting order** (`js/order.js`), unless the folder has its own order ("Arrange" below):
    - by the date and time a photo was **taken**, for shares on R2 (the publisher reads it from the
@@ -35,6 +35,8 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    - albums, and everything in a portfolio, go by name (a portfolio mixes shoots).
    `mediaOrder` in config.js changes it.
 4. **Lightbox** with PhotoSwipe: swipe on mobile, arrow keys on desktop, pinch to zoom.
+   - On computers the page is at most 1200 px wide, and the lightbox shows a photo at 80% of the window:
+     with room around it, it's clear that you see all of it. On phones both use the full width.
    - Grid uses **small previews**. Lightbox uses **large previews**. Originals load only on download.
    - Preload the next and previous image.
 5. **Downloads**

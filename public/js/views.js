@@ -154,13 +154,13 @@ function albumCover(hash, folderPath, modified, wide = false) {
         if (name) chosenPreview(name); else folderPreview();
       };
       const grid = previewUrl(hash, published.path, CONFIG.gridSize, published.modified);
-      // A cover is shown bigger than a grid photo (up to ~390 pt wide on a computer, ~780 px on a
-      // sharp screen), so offer the 1600 px lightbox preview too and let the browser pick the
-      // smallest that's sharp on this screen. Widths are for a portrait cover; sizes follows
-      // .albums in gallery.css (2, 3 or 4 per row, page at most 1600 px wide).
+      // A cover is shown bigger than a grid photo (up to ~370 pt wide, ~740 px on a sharp screen), so
+      // offer the 1600 px lightbox preview too and let the browser pick the smallest that's sharp on
+      // this screen. Widths are for a portrait cover; sizes follows .albums in gallery.css (2, 3 or 4
+      // per row, page at most 1200 px wide).
       const edge = lightboxLongEdge(hash, published.path, published.modified);
       if (edge > CONFIG.lightboxLongEdge) {
-        img.sizes = wide ? '100vw' : '(min-width: 1100px) min(24vw, 390px), (min-width: 700px) 32vw, 48vw';
+        img.sizes = wide ? '(min-width: 1200px) 1136px, 100vw' : '(min-width: 1100px) min(24vw, 280px), (min-width: 700px) 32vw, 48vw';
         img.srcset = `${grid} ${Math.round(CONFIG.deliveryLongEdge.grid * 2 / 3)}w, `
           + `${previewUrl(hash, published.path, CONFIG.lightboxSize, published.modified)} ${Math.round(edge * 2 / 3)}w`;
       }

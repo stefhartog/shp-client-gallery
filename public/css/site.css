@@ -3,7 +3,7 @@
 
 /* ---- Text from page.md ---------------------------------------------------- */
 
-.page-text { max-width: 680px; color: #b9b6b0; }
+.page-text { max-width: 720px; color: #b9b6b0; }
 .page-text p, .page-text ul { margin: 0 0 14px; }
 .page-text ul { padding-left: 20px; }
 .page-text li { margin-bottom: 4px; }
@@ -39,12 +39,14 @@
 .page-text summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .page-answer { padding-bottom: 4px; }
 
-.page-section { margin: 32px 0; }
+/* Pages with text are one column in the middle; their photos below use the full width. */
+.page-intro, .page-section { max-width: 720px; margin-inline: auto; }
+.page-section { margin-block: 32px; }
 
 /* ---- Landing page ---------------------------------------------------------- */
 
 .site-intro { padding: 20px 0 24px; }
-.site-intro h1 { max-width: 16em; margin: 0 0 8px; font-size: clamp(28px, 5vw, 46px); font-weight: 300; line-height: 1.2; text-wrap: balance; }
+.site-intro h1 { max-width: 16em; margin: 0 0 8px; font-size: clamp(28px, 5vw, 40px); font-weight: 300; line-height: 1.2; text-wrap: balance; }
 
 .trip-cards { display: grid; gap: var(--gap); margin-bottom: calc(var(--gap) + 4px); }
 .trip-card {
@@ -92,7 +94,7 @@
 /* ---- A page with text (a trip, the rates) ---------------------------------- */
 
 .page-intro { padding: 14px 0 0; }
-.page-intro h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); font-weight: 300; line-height: 1.2; }
+.page-intro h1 { margin: 0; font-size: clamp(28px, 4vw, 36px); font-weight: 300; line-height: 1.2; }
 .page-summary { margin: 6px 0 0; color: #b9b6b0; }
 .page-cover { position: relative; aspect-ratio: 4 / 3; margin-bottom: 20px; overflow: hidden; border-radius: var(--radius); background: var(--surface); }
 .facts { margin: 20px 0; border-bottom: 1px solid #2b2b2b; }
@@ -120,9 +122,8 @@
   .trip-card:only-child { grid-column: 1 / -1; aspect-ratio: 5 / 2; }
   .trip-card:last-child:nth-child(odd):not(:only-child) { grid-column: 1 / -1; aspect-ratio: 5 / 2; }
   .trip-text { padding: 24px; }
-  .trip-title { font-size: 32px; }
-  .page-intro.has-cover { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; padding-top: 28px; }
-  .page-intro.has-cover .page-cover { margin: 0; }
-  .page-intro:not(.has-cover) > div { max-width: 680px; }
-  .page-section { margin: 48px 0; }
+  .trip-title { font-size: 28px; }
+  .page-intro { padding-top: 28px; }
+  .page-cover { aspect-ratio: 3 / 2; margin-bottom: 28px; }
+  .page-section { margin-block: 48px; }
 }

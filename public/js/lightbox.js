@@ -6,6 +6,7 @@ import { watchMenuGesture } from './gestures.js';
 import { openMenu, closeMenu } from './menu.js';
 import { saveFiles } from './savefiles.js';
 import { isFlagged, toggleFlag } from './flags.js';
+import { isTouchDevice } from './device.js';
 
 // Right-click / long-press on the photo or video: a menu to flag it or download the original.
 // It also replaces the browser's own "Save image" menu.
@@ -166,6 +167,11 @@ export function openLightbox({ photos, index, grid, hash, canDownload, extraItem
     index,
     preload: [1, 1], // the spec: next and previous only, to save mobile data
     bgOpacity: 1,
+    // Computers: the photo gets 80% of the window. With room around it, it's clear you see all of it,
+    // and on a big screen the preview is enlarged less. Phones need every pixel.
+    paddingFn: ({ x, y }) => (isTouchDevice() || x < 700
+      ? { top: 0, bottom: 0, left: 0, right: 0 }
+      : { top: y * 0.1, bottom: y * 0.1, left: x * 0.1, right: x * 0.1 }),
     loop: false,
     showHideAnimationType: 'zoom',
     // Zoom stops at the preview's real size (1 = 100%); beyond that it would only look blurry.

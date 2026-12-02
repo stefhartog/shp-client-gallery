@@ -18,7 +18,7 @@
   --gap: 4px;                 /* space between photos and albums (grid.js reads it too) */
   --page-pad: 14px;
   --radius: 3px;
-  --max-width: 1600px;
+  --max-width: 1200px;        /* big screens: a calm column, and photos no bigger than their previews */
 }
 
 @media (min-width: 700px) {

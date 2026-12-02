@@ -13,7 +13,7 @@
 
 // Space between photos: the --gap set in gallery.css, so albums and photos are spaced alike.
 const GAP = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 4;
-const TARGET_ROW_HEIGHT = () => (window.innerWidth < 600 ? 170 : window.innerWidth < 1200 ? 240 : 280);
+const TARGET_ROW_HEIGHT = () => (window.innerWidth < 600 ? 170 : 240);
 const PARALLEL_LOADS = 6;
 const BATCH = 24;               // how many more previews to fetch each time the end comes near
 const FALLBACK_RATIO = 2 / 3;   // used if a preview fails to load
