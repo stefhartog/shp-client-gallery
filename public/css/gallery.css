@@ -103,6 +103,7 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 .site-name { display: none; font-size: 16px; letter-spacing: 0.04em; white-space: nowrap; }
 .is-portfolio .site-name { display: block; }
 .is-portfolio .topbar-actions { display: none; }
+.is-portfolio .brand { height: 54px; } /* a site's logo, not a help button: a bit bigger */
 @media (min-width: 700px) { .site-name { font-size: 18px; } }
 
 .button {
