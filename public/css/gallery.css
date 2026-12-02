@@ -30,6 +30,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html { -webkit-text-size-adjust: 100%; }
+/* Computers: room for the scrollbar from the start, so the page doesn't shift when it appears. */
+html { scrollbar-gutter: stable; }
 
 body {
   margin: 0;
@@ -144,6 +146,9 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4
 }
 .arrange-ghost { position: fixed; z-index: 50; top: 0; left: 0; opacity: 0.9; pointer-events: none; cursor: grabbing; }
 .arrange-ghost::before { display: none; }
+
+/* First visit: nothing is drawn until the link's look is known (js/look.js). */
+.look-unknown > * { visibility: hidden; }
 
 /* Portfolio pages: the name where the buttons are otherwise. */
 .site-name { display: none; font-size: 16px; letter-spacing: 0.04em; white-space: nowrap; }

@@ -6,6 +6,7 @@ import { showLoading, showFolder, showPassword, showMessage } from './views.js';
 import { openHelp } from './help.js';
 import { showWelcome } from './welcome.js';
 import { loadSite } from './site.js';
+import { setLook, showPage } from './look.js';
 
 const shareInfoCache = new Map(); // hash → share info (it doesn't change while browsing)
 const rootNames = new Map();      // hash → name of the share's top folder
@@ -40,6 +41,7 @@ async function render({ restore = false } = {}) {
   const stale = () => id !== renderId;
 
   if (!hash) {
+    showPage();
     showMessage({
       title: 'No gallery selected',
       text: 'Please open the full link you received. It looks like files.stefhartog.com/gallery/…',
@@ -62,6 +64,7 @@ async function render({ restore = false } = {}) {
     setUpLogo(isPortfolio(info));
     if (info.hasPassword) markPrivate(hash); // its previews must stay out of Cloudflare's cache
     if (stale()) return;
+    if (!isPortfolio(info)) setLook(hash, 'gallery'); // a portfolio may be a website: known below
 
     // Password shares: just try. A client who already unlocked it (FileBrowser's cookie) gets in
     // straight away; otherwise the 401 brings up the password screen (see handleError).
@@ -78,6 +81,7 @@ async function render({ restore = false } = {}) {
     await delivery; // previews come from R2 if this share is published
     if (stale()) return;
 
+    if (isPortfolio(info)) setLook(hash, site ? 'site' : 'portfolio');
     showFolder({ hash, path, listing, info, order, site, rootName: rootNames.get(hash) });
     rendered = { hash, path };
     if (!isAdmin(hash) && !isPortfolio(info)) showWelcome(); // first visit on this device only
@@ -95,6 +99,7 @@ function unlock(hash, password) {
 }
 
 function handleError(err, hash, path) {
+  showPage();
   if (isAdmin(hash) && (err.status === 401 || err.status === 403)) {
     // Admin mode runs on Stef's FileBrowser login; log in there and come back.
     showMessage({

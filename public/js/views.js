@@ -251,8 +251,6 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
   const canDownload = !info.disableDownload && !portfolio;
   const admin = isAdmin(hash); // Stef's own view: adds "Share link" (js/admin.js)
   document.body.classList.toggle('is-admin', admin);
-  document.body.classList.toggle('is-portfolio', portfolio);
-  document.body.classList.toggle('is-site', !!site);
   if (site) showSiteMenu({ hash, path, menu: site.menu });
   setHelpContext({ canDownload, inShare: true }); // the help leaves out downloading if it's off
   const foldersByName = (listing.folders || []).filter((f) => !f.hidden).sort(sortByName);
