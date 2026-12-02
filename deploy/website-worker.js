@@ -24,11 +24,21 @@ export default {
       return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
     const url = new URL(request.url);
+    // One address for everything: www and http lead to https://<SITE_HOST>.
+    const { SITE_HOST } = env;
+    if (SITE_HOST && (url.hostname === `www.${SITE_HOST}` || (url.hostname === SITE_HOST && url.protocol === 'http:'))) {
+      return redirect(`https://${SITE_HOST}${url.pathname}${url.search}`);
+    }
     if (url.pathname === '/site.json') return siteJson(request, env);
     if (STATIC.test(url.pathname)) return env.ASSETS.fetch(request);
     return page(url, env);
   },
 };
+
+// Permanent for Google, but browsers ask again: a page can come to live somewhere else.
+function redirect(address) {
+  return new Response(null, { status: 301, headers: { Location: address, 'Cache-Control': 'no-cache' } });
+}
 
 async function siteJson(request, env) {
   const headers = { 'User-Agent': 'shp-website' }; // Cloudflare can refuse requests without one
@@ -64,6 +74,15 @@ function pathOf(url) {
   }
 }
 
+// The page an address without one should lead to: what replaced a page of the old website, or the same
+// name with other capitals. null if there's nothing like it.
+function movedTo(path, site, env) {
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const old = Object.keys(env.OLD_PAGES || {}).find((name) => same(`${name}/`, path));
+  const wanted = old ? `${env.OLD_PAGES[old]}/`.replace('//', '/') : path;
+  return Object.keys(site.folders).find((name) => same(name, wanted)) || null;
+}
+
 const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // { title, tags } of a page. The title is the one the scripts give it too (setTitle in views.js).
@@ -92,6 +111,11 @@ async function page(url, env) {
   const [index, site] = await Promise.all([env.ASSETS.fetch(new URL('/', url)), readSite(env)]);
   if (!index.ok) return index;
   const folder = site?.folders[path];
+  const moved = site && !folder && movedTo(path, site, env);
+  if (moved) {
+    const address = moved.split('/').map(encodeURIComponent).join('/').replace(/(.)\/$/, '$1');
+    return redirect(url.origin + address + url.search);
+  }
   const rewriter = new HTMLRewriter()
     .on('html', { element(el) { el.setAttribute('data-website', ''); } })
     .on('base', { element(el) { el.setAttribute('href', '/'); } });

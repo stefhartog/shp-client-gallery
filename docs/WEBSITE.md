@@ -140,10 +140,15 @@ and Instagram look again; for WhatsApp, share the link with `?2` behind it.
 
 ### Its real address
 
-1. Fill it in at `SITE_HOST` in `wrangler.jsonc` (lets search engines in, only there) and push.
-2. The Worker → **Settings** → **Domains & Routes** → **Add** → **Custom Domain**. Cloudflare makes the
-   DNS record. If the name has one already (an old website), write down what it says and delete it first;
-   putting it back undoes the switch.
+1. Fill it in at `SITE_HOST` in `wrangler.jsonc`, without `www`, and push. Search engines are let in only there.
+   `OLD_PAGES` in the same file says where the old website's addresses lead; capitals don't matter.
+2. In the domain's **DNS** → **Records**, take a screenshot. Then delete only the old website's records: type
+   A, AAAA or CNAME, named `stefhartog.com` (or `@`) and `www`. **Leave MX and TXT (email), `files` and `dl`
+   alone.**
+3. Right after: **Workers & Pages** → `shp-website` → **Settings** → **Domains & Routes** → **Add** → **Custom
+   Domain** → `stefhartog.com`. Then the same for `www.stefhartog.com`, which leads to the first.
+   Cloudflare makes the DNS records and the certificate, which can take a few minutes.
+4. To go back: remove both custom domains and put the old records back. So keep the old website for a while.
 
 ### Trying it on this PC
 
@@ -151,7 +156,3 @@ and Instagram look again; for WhatsApp, share the link with `?2` behind it.
 
 Free plan (checked December 2026): 100,000 Worker requests a day, and a visit takes about two. Scripts,
 styles and photos don't count.
-
-## Before it goes public
-
-An address of its own (above).

@@ -14,7 +14,17 @@
   "vars": {
     // Written by the publisher.
     "SITE_JSON": "https://dl.stefhartog.com/website/site.json",
-    // The website's real address, once it has one ("www.example.com"). Only there, search engines are let in.
-    "SITE_HOST": ""
+    // The website's real address, without www (that one leads here). Only there, search engines are let in.
+    "SITE_HOST": "stefhartog.com",
+    // Addresses of the old website that people and Google still have, and the page that replaced them.
+    // Capitals don't matter: /beach finds the folder Beach without being listed.
+    "OLD_PAGES": {
+      "/glamour-1": "/Glamour",
+      "/lanzarote2027": "/Lanzarote 2027",
+      "/contact": "/Rates and contact",
+      "/tarieven": "/Rates and contact",
+      "/projects": "/",
+      "/content-trips": "/"
+    }
   }
 }
