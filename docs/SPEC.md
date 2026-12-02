@@ -23,7 +23,9 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
    too few photos) and the count come from the R2 manifest; without one (not on R2 yet, admin
    mode) plain cards stand in and there is no count.
    The cover itself (chosen in admin mode, or the album's first photo) also comes from R2 for shares
-   on R2 (`deliveryCover` in `api.js`), so it gets the same sharpened preview as the grid.
+   on R2 (`deliveryCover` in `api.js`), with both the 640 and 1600 px versions in `srcset`: covers
+   are shown bigger than grid photos (up to ~390 pt, ~780 px on a sharp screen), so the browser
+   picks the smallest that's sharp on that screen.
 3. **Sorting by name**, ascending, which is shooting order.
 4. **Lightbox** with PhotoSwipe: swipe on mobile, arrow keys on desktop, pinch to zoom.
    - Grid uses **small previews**. Lightbox uses **large previews**. Originals load only on download.
