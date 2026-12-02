@@ -17,10 +17,12 @@ export const CONFIG = {
 
   brandName: 'Stef Hartog Photography',
 
-  // Order of photos and videos in a folder: 'name' = by file name (= shooting order), 'created' =
-  // when the file landed on the server (copies and uploads can scramble that). Albums always go
-  // by name.
-  mediaOrder: 'name',
+  // Order of photos and videos in a folder: 'taken' = by the date the photo was taken, if known (only
+  // for shares on R2: the publisher reads it), otherwise by file name; 'name' = by file name;
+  // 'created' = when the file landed on the server (copies and uploads can scramble that). Both
+  // 'taken' and 'name' know that a camera's counter restarts after 9999 (js/order.js). Albums, and
+  // everything in a portfolio, go by name.
+  mediaOrder: 'taken',
 
   // Flagged photos: "Send to Stef" shares file names separated by commas, for Lightroom's search
   // bar. false = "SHP04752", true = "SHP04752.JPG".

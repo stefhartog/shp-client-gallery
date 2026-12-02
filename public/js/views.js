@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
 import { CONFIG } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, isPortfolio, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover, saveOrder } from './api.js';
+import { previewUrl, fbPreviewUrl, isPortfolio, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, takenAt, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover, saveOrder } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -11,6 +11,7 @@ import { showToast, openMenu, startDownload } from './menu.js';
 import { downloadZip } from './zipsheet.js';
 import { isTouchDevice } from './device.js';
 import { applyOrder, openArrange } from './arrange.js';
+import { fixCounter, byDateTaken } from './order.js';
 import { watchMenuGesture } from './gestures.js';
 import { shareLink, removeShareLinks, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
@@ -258,8 +259,14 @@ export function showFolder({ hash, path, listing, info, rootName, order = null }
   const single = !!listing.type && listing.type !== 'directory';
   const files = single ? [listing] : (listing.files || []);
   // "photos" holds videos too: they share the grid, the lightbox and the selection.
-  const filesByName = files.filter(mediaKind).sort(CONFIG.mediaOrder === 'name' ? sortByName : byCreated);
-  let photos = applyOrder(filesByName, order?.files).map((file) => {
+  let normalOrder = files.filter(mediaKind);
+  if (CONFIG.mediaOrder === 'created') normalOrder.sort(byCreated);
+  else {
+    normalOrder = fixCounter(normalOrder.sort(sortByName));
+    // Not in a portfolio: that mixes shoots, where the date says nothing about the best order.
+    if (CONFIG.mediaOrder === 'taken' && !portfolio) normalOrder = byDateTaken(normalOrder, (f) => takenAt(hash, path + f.name));
+  }
+  let photos = applyOrder(normalOrder, order?.files).map((file) => {
     const filePath = single ? '/' : path + file.name;
     const kind = mediaKind(file);
     return {
@@ -496,7 +503,7 @@ export function showFolder({ hash, path, listing, info, rootName, order = null }
         name: f.name, label: splitFolderName(f.name).title, img: albumCover(hash, `${path}${f.name}/`, f.modified),
       })),
       photos: allPhotos.map((p) => ({ name: p.name, img: picture(p.gridSrc) })),
-      byName: { albums: foldersByName.map((f) => f.name), files: filesByName.map((f) => f.name) },
+      byName: { albums: foldersByName.map((f) => f.name), files: normalOrder.map((f) => f.name) },
       mount: (content, buttons) => { show(content); actions().append(buttons); window.scrollTo(0, 0); },
       save: (newOrder) => saveOrder(path, newOrder),
       done: (newOrder) => {

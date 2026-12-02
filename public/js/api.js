@@ -219,6 +219,9 @@ export async function deliveryStatus(share) {
   return { state: 'ready', text: 'Ready: previews and zips on R2' };
 }
 
+// When a photo was taken, as text that sorts in time order; undefined when not known.
+export const takenAt = (hash, path) => deliveries.get(hash)?.taken?.[path];
+
 // "Download all" from R2: the zips of this folder and of every folder below it (one zip per folder,
 // each file in exactly one zip), as [{ url, name, size, files, folder, part, parts }] in folder
 // order. null when the share has no zips on R2 (yet): then FileBrowser's zip as before.

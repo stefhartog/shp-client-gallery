@@ -17,7 +17,8 @@ Read `docs/SPEC.md` before starting work. Check `docs/API.md` before calling any
   - API docs on the live server: `/swagger`
 - **Photos on disk:** Lightroom exports to client folders under the FileBrowser source
   (`/mnt/bigg/filebrowser/users/ShpResults/<client folder>/...`). Nested folders occur.
-  File names encode capture time, so **sorting by name = shooting order**.
+  File names carry the camera's counter,
+  which restarts after 9999; `js/order.js` puts photos in shooting order (date taken, else name).
 - **Clients** mostly open links on their **phone**, often on mobile data.
 
 ## Architecture (decided)

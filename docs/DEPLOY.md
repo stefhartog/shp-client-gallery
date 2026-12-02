@@ -147,6 +147,26 @@ Check (from outside your home network, e.g. a phone on mobile data, or from this
 `curl --resolve files.stefhartog.com:443:<a Cloudflare IP>`): load a gallery twice; the second
 time a preview's response headers show `cf-cache-status: HIT`.
 
+## 4b-2. Let browsers pick up gallery updates (Cloudflare, needed)
+
+The gallery's container tells browsers to check every file for a new version (`Cache-Control:
+no-cache`). Cloudflare's standard setting replaces that with "keep 4 hours" for scripts and styles
+(found 2026-12-02), so after an update a visitor can have old and new files mixed, and the gallery may
+not open. Cloudflare dashboard → `stefhartog.com` → **Caching → Cache Rules → Create rule**:
+
+- **Rule name:** `Gallery files always fresh`
+- **Edit expression:**
+  ```
+  (http.host eq "files.stefhartog.com" and starts_with(http.request.uri.path, "/gallery/"))
+  ```
+- **Cache eligibility:** Eligible for cache
+- **Edge TTL:** *Use cache-control header if present, bypass cache if not*
+- **Browser TTL:** *Respect origin TTL*
+
+Check, on mobile data or through Cloudflare's address: `/gallery/js/main.js` must answer with
+`Cache-Control: no-cache`, not `max-age=14400`. (Checked on 2026-12-02: works.) Cloudflare may
+warn that the DNS record isn't proxied; choose "Ignore and deploy rule anyway".
+
 ## 4c. "Back soon" page for when the server is down (Cloudflare Worker)
 
 `deploy/offline-worker.js` is a small script that runs on Cloudflare, in front of the gallery. While

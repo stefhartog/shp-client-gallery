@@ -117,7 +117,7 @@ function tileGroup(items, onChange) {
  */
 export function openArrange({ title, albums, photos, byName, mount, save, done }) {
   const saveBtn = h('button', { type: 'button', class: 'button', onclick: onSave }, 'Save');
-  const resetBtn = h('button', { type: 'button', class: 'button secondary', onclick: onReset }, 'File name order');
+  const resetBtn = h('button', { type: 'button', class: 'button secondary', onclick: onReset }, 'Normal order');
   const albumTiles = tileGroup(albums, update);
   const photoTiles = tileGroup(photos, update);
   const current = () => ({ albums: albumTiles.names(), files: photoTiles.names() });
@@ -149,7 +149,7 @@ export function openArrange({ title, albums, photos, byName, mount, save, done }
     }
     saved = order;
     closing = true;
-    showToast(order ? 'Order saved' : 'Back to file name order');
+    showToast(order ? 'Order saved' : 'Back to the normal order');
     history.back();
   }
 

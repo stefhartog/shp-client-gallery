@@ -378,6 +378,7 @@ def publish_share(share_hash, share_name, expire, checks, files, fb, storage, pu
     record. "zipsComplete" false means some zip failed; the next run tries those again."""
     started = time.monotonic()
     done = copy_previews(share_hash, files, fb, storage, purger, record, portfolio)
+    taken = {} if portfolio else read_taken(share_hash, files, fb, record, s)  # a portfolio goes by name
 
     # Zips (one per folder). While any is being rebuilt the manifest has no "zips", so the gallery
     # uses FileBrowser's zip and never a stale or half-published set.
@@ -388,12 +389,12 @@ def publish_share(share_hash, share_name, expire, checks, files, fb, storage, pu
                      sum(len(split_parts(items, s.zip_part_bytes)) for _, items, _ in todo))
         todo = []
     if todo or stale:
-        write_manifest(share_hash, storage, purger, done, None, expire, checks)
+        write_manifest(share_hash, storage, purger, done, None, expire, checks, taken)
     zips, complete = dict(keep), True
     if todo:
         built, complete = build_zips(share_hash, share_name, todo, fb, storage, s)
         zips.update(built)
-    published_at = write_manifest(share_hash, storage, purger, done, zips if complete else None, expire, checks)
+    published_at = write_manifest(share_hash, storage, purger, done, zips if complete else None, expire, checks, taken)
     delete_old_previews(share_hash, storage, purger, record.pop("_oldPreviews", None))
     live = {p["key"] for z in zips.values() for p in z["parts"]}
     stale = [p for p in stale if p["key"] not in live]  # a rebuild with the same content keeps its key
@@ -406,7 +407,7 @@ def publish_share(share_hash, share_name, expire, checks, files, fb, storage, pu
              f", {sum(len(z['parts']) for z in zips.values())} zips" if zips else "")
     return {"previews": done, "zips": zips, "zipsComplete": complete, "zipPartBytes": s.zip_part_bytes,
             "publishedAt": published_at, "expire": expire, "zipChecks": checks,
-            "previewVersion": PREVIEW_VERSION}
+            "previewVersion": PREVIEW_VERSION, "taken": taken}
 
 
 def zips_out_of_date(record, s, portfolio=False):
@@ -417,7 +418,7 @@ def zips_out_of_date(record, s, portfolio=False):
     return not record.get("zipsComplete") or record.get("zipPartBytes") != s.zip_part_bytes
 
 
-def write_manifest(share_hash, storage, purger, previews, zips, expire, checks):
+def write_manifest(share_hash, storage, purger, previews, zips, expire, checks, taken):
     """<hash>/manifest.json: what the gallery may take from R2. Returns its publishedAt.
     expire: the share link's expiry (Unix seconds, 0 = never), for the gallery's "Expires in N days"
     line: the public share API doesn't tell the gallery when a link expires.
@@ -432,6 +433,9 @@ def write_manifest(share_hash, storage, purger, previews, zips, expire, checks):
         "expire": expire,
         "previews": {"sizes": list(PREVIEW_SIZES), "files": previews},
     }
+    dates = {p: v[1] for p, v in taken.items() if v[1]}
+    if dates:
+        manifest["taken"] = dates  # the gallery puts photos in this order (shootingOrder in order.js)
     if zips:
         prefix = f"{share_hash}/"
         manifest["zips"] = {folder: [{**p, "key": p["key"][len(prefix):]} for p in zips[folder]["parts"]]
@@ -441,6 +445,57 @@ def write_manifest(share_hash, storage, purger, previews, zips, expire, checks):
                 "application/json", "no-cache")
     purger.add([storage.url(f"{share_hash}/manifest.json")])
     return manifest["publishedAt"]
+
+
+# ---- Date taken, for the order of the photos --------------------------------------------------
+
+def taken_of(head):
+    """When a photo was taken, from its first bytes (the EXIF sits at the start): text that sorts in
+    time order, "2026-11-26T23:27:10.123", or "" if the photo doesn't say (stripped on export)."""
+    try:
+        exif = Image.open(io.BytesIO(head)).getexif().get_ifd(0x8769)
+        date = str(exif.get(0x9003) or "").strip("\0 ")       # DateTimeOriginal "2026:11:26 23:27:10"
+        part = str(exif.get(0x9291) or "").strip("\0 ")       # SubSecTimeOriginal "123": bursts
+    except Exception:  # not a format Pillow reads
+        return ""
+    if not re.fullmatch(r"[12]\d{3}:\d\d:\d\d \d\d:\d\d:\d\d", date):
+        return ""
+    part = part if part.isdigit() else ""
+    return f"{date[:10].replace(':', '-')}T{date[11:]}.{part[:3].ljust(3, '0')}"
+
+
+def taken_todo(files, record):
+    """The photos whose date taken hasn't been read yet, or that changed since."""
+    known = record.get("taken", {})
+    return [p for p, f in files.items() if is_media(f) and (f.get("type") or "").startswith("image/")
+            and known.get(p, [None])[0] != f.get("modified")]
+
+
+def read_taken(share_hash, files, fb, record, s):
+    """{path: [modified, date taken or ""]} of every photo, reading only the new and changed ones, and
+    of those only the start of the file."""
+    known = {p: v for p, v in record.get("taken", {}).items() if p in files}
+    todo = taken_todo(files, record)
+    if not todo:
+        return known
+
+    def read(path):
+        try:
+            with fb.download(share_hash, path) as res:
+                return path, taken_of(res.read(256 * 1024))
+        except OSError as e:  # also every network error; tried again on the next run
+            log.warning("%s: can't read the date of %s (%s)", share_hash, path, e)
+            return path, None
+
+    done = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=s.parallel) as pool:
+        for path, taken in pool.map(read, todo):
+            if taken is not None:
+                known[path] = [files[path].get("modified"), taken]
+                done += 1
+    if done:
+        log.info("%s: read the date taken of %d photos", share_hash, done)
+    return known
 
 
 def copy_previews(share_hash, files, fb, storage, purger, record, portfolio=False):
@@ -739,8 +794,9 @@ def run_once(s, dry):
         if (record.get("fingerprint") != fp or zips_out_of_date(record, s, portfolio)
                 or record.get("previewVersion") != PREVIEW_VERSION):
             todo.append((h, share.get("path"), expire, checks, files, fp, portfolio))
-        elif record.get("expire") != expire or record.get("zipChecks", {}) != checks:
-            refresh.append((h, expire, checks))
+        elif (record.get("expire") != expire or record.get("zipChecks", {}) != checks
+              or (not portfolio and taken_todo(files, record))):
+            refresh.append((h, expire, checks, {} if portfolio else files))
 
     # Pass 2: removals first, so a deleted share or one that got a password leaves R2 right away,
     # not after a long upload of another share.
@@ -751,18 +807,21 @@ def run_once(s, dry):
     purger.flush()
     save_state(s.state_file, state, dry)
 
-    # Files unchanged, but the expiry changed (or the manifest predates zipChecks): rewrite the
-    # manifest only (quick, before the long copies).
-    for h, expire, checks in refresh:
+    # Files unchanged, but the expiry changed (or the manifest predates zipChecks or the dates taken):
+    # rewrite the manifest only (quick, before the long copies).
+    for h, expire, checks, files in refresh:
         record = published[h]
+        taken = read_taken(h, files, fb, record, s)
+        if (record.get("expire"), record.get("zipChecks", {}), record.get("taken", {})) == (expire, checks, taken):
+            continue  # only dates that still can't be read
         record["publishedAt"] = write_manifest(h, storage, purger, record.get("previews", {}),
                                                record.get("zips") if record.get("zipsComplete") else None,
-                                               expire, checks)
+                                               expire, checks, taken)
         if record.get("expire") != expire:
             log.info("%s: expiry now %s", h, expiry_text(expire))
         else:
             log.info("%s: manifest updated", h)
-        record["expire"], record["zipChecks"] = expire, checks
+        record["expire"], record["zipChecks"], record["taken"] = expire, checks, taken
         save_state(s.state_file, state, dry)
 
     # Pass 3: copy what's new or changed.

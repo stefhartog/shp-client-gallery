@@ -28,6 +28,14 @@ Pillow can't read, such as HEIC) still get FileBrowser's stills, stored under th
 purged once the new manifest is up. The first version (until 2026-12-02) copied FileBrowser's
 previews as `large` and `xlarge`; the gallery still reads those from manifests that list them.
 
+## Date taken
+
+The publisher also reads when each photo was taken (from the first 256 KB of the file) and puts it in
+the manifest as `"taken": {"/Album/SHP00001.jpg": "2026-11-26T23:27:10.123"}`; the gallery sorts by
+it. Photos without a date (stripped on export), videos and portfolios are left out. Shares that were
+on R2 before this get their dates on the next run, without remaking anything
+(log: `read the date taken of 707 photos`, `manifest updated`).
+
 ## Zips
 
 - **One zip per folder, holding only that folder's own files**, so every file is stored once.
