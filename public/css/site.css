@@ -101,7 +101,7 @@
   position: relative;
   display: flex;
   align-items: flex-end;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 16 / 9; /* the same on every screen, so a cover made for it (.cover.jpg) shows whole */
   overflow: hidden;
   border-radius: var(--radius);
   background: var(--surface);
@@ -164,7 +164,6 @@
 
 @media (min-width: 700px) {
   .site-intro { padding: 36px 0 32px; }
-  .trip-card { aspect-ratio: 2 / 1; }
   .is-site .albums { grid-template-columns: repeat(3, 1fr); }
   .trip-text { padding: 24px; }
   .trip-title { font-size: 28px; }

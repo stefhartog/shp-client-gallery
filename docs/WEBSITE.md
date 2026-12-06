@@ -30,7 +30,7 @@ Covers and order work as everywhere: **Use as album cover** on a photo, **Arrang
 **A cover that isn't on the page:** save a photo in the folder as `.cover.jpg`. Starting with a dot
 makes it hidden: it's not among the photos, only on the card, at the top of the page and in the
 picture when its link is shared. It goes before **Use as album cover**; delete it to go back. For the
-wide cards a landscape picture works best (the card is 16:10; 1600 px wide is plenty). Hidden files
+wide cards a 16:9 picture fits exactly, on every screen (1600 × 900 is plenty). Hidden files
 don't show in FileBrowser's list unless its settings show them.
 
 ## Which card a subfolder gets
