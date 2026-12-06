@@ -24,8 +24,8 @@ Then open `http://localhost:8080/gallery/<shareHash>`. The dev server serves `pu
 forwards everything else to `https://files.stefhartog.com` (set `SHP_UPSTREAM` to change it), so
 it behaves like the real setup. Standard library only; Python 3.9+.
 
-To try admin mode locally, log in to FileBrowser through the dev server first
-(`http://localhost:8080/login`), then open `http://localhost:8080/gallery/admin`.
+To try admin mode locally, open `http://localhost:8080/gallery/admin` and log in with the
+FileBrowser password.
 
 ## Deploying
 

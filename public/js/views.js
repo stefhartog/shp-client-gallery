@@ -402,7 +402,7 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
       cover = name;
       showToast(name ? 'Album cover set' : 'Album cover removed; back to the first photo');
     } catch (err) {
-      showToast(err.status === 401 ? 'Log in to FileBrowser first' : 'Couldn’t change the album cover');
+      showToast(err.status === 401 ? 'Your login ran out. Reload the page to log in again.' : 'Couldn’t change the album cover');
     }
   }
 
@@ -711,6 +711,42 @@ export function showPassword({ wrong, onSubmit }) {
   show(h('div', { class: 'message' },
     h('h1', {}, 'This gallery is private'),
     h('p', {}, 'Enter the password you received with the link.'),
+    form));
+  input.focus();
+}
+
+// Admin mode without a FileBrowser login: just the password (the user name is CONFIG.adminUser). The
+// hidden user name field is there for password managers, so the iPhone offers the saved login.
+// onSubmit(password) resolves when logged in, or rejects with the text to show.
+export function showAdminLogin({ onSubmit }) {
+  setTitle('Log in');
+  const input = h('input', {
+    type: 'password', name: 'password', autocomplete: 'current-password',
+    placeholder: 'Password', required: true, 'aria-label': 'Password',
+  });
+  const error = h('p', { class: 'form-error', role: 'alert' });
+  const button = h('button', { class: 'button', type: 'submit' }, 'Log in');
+  const form = h('form', {
+    class: 'password-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (!input.value || button.disabled) return;
+      button.disabled = true;
+      error.textContent = '';
+      try {
+        await onSubmit(input.value);
+      } catch (message) {
+        error.textContent = message;
+        button.disabled = false;
+        input.select();
+      }
+    },
+  }, h('input', { type: 'text', name: 'username', autocomplete: 'username', value: CONFIG.adminUser, hidden: true }),
+  input, error, button);
+
+  show(h('div', { class: 'message' },
+    h('h1', {}, 'Admin mode'),
+    h('p', {}, 'Log in with your FileBrowser password.'),
     form));
   input.focus();
 }

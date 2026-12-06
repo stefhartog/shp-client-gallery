@@ -143,7 +143,7 @@ export function openArrange({ title, albums, photos, byName, mount, save, done }
     try {
       await save(order);
     } catch (err) {
-      showToast(err.status === 401 ? 'Log in to FileBrowser first' : 'Couldn’t save the order');
+      showToast(err.status === 401 ? 'Your login ran out. Reload the page to log in again.' : 'Couldn’t save the order');
       update();
       return;
     }

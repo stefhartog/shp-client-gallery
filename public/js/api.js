@@ -397,6 +397,28 @@ export const saveOrder = (folderPath, order) => (order
 
 // ---- Admin mode only: share links (needs Stef's FileBrowser login) -------------------------
 
+// Logs in to FileBrowser the way its own login page does: the password in a header (never in the
+// address), and FileBrowser answers by setting its login cookie, which every admin request then
+// carries. Nothing is kept here. Throws ApiError: 401/403 for a wrong password.
+export async function adminLogin(password) {
+  const query = new URLSearchParams({ username: CONFIG.adminUser, recaptcha: '' });
+  let res;
+  try {
+    res = await fetch(`${CONFIG.adminApiBase}/auth/login?${query}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Password': encodeURIComponent(password), 'X-Secret': '' },
+    });
+  } catch {
+    throw new ApiError(0, 'Network error');
+  }
+  if (!res.ok) {
+    let message = '';
+    try { message = JSON.parse(await res.text()).message || ''; } catch { /* plain text or nothing */ }
+    throw new ApiError(res.status, message || res.statusText);
+  }
+}
+
 const ADMIN = CONFIG.adminSlug;
 
 // Existing share links for a folder or file, newest first.

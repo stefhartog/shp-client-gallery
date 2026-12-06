@@ -185,6 +185,11 @@ and `localStorage` hold no token). The gallery runs on the same origin, so a pla
 front-end code**. Without that login every `/api/…` call answers `401`, so clients can never use
 these endpoints. `GET /swagger/doc.json` (the full API description) also needs the login.
 
+Logging in (what FileBrowser's own login page sends, read from its scripts on 2026-12-06):
+`POST /api/auth/login?username=<name>&recaptcha=` with the headers `X-Password:
+encodeURIComponent(password)` and `X-Secret: <two-step code, or empty>`. `200` sets the login cookie;
+anything else is refused, with `{"message": …}`. Admin mode uses this for its own password field.
+
 ## Same requests as the public API, with `source` instead of `hash`
 
 The source name is `files`; paths start at the source root (`/ShpResults/...`).

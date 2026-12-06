@@ -1,8 +1,8 @@
 // Entry point: read the URL, load the share, pick the right screen.
-import { getShareInfo, getListing, getOrder, getPassword, setPassword, clearPassword, isAdmin, isPortfolio, markPrivate, loadDelivery } from './api.js';
+import { getShareInfo, getListing, getOrder, getPassword, setPassword, clearPassword, isAdmin, isPortfolio, markPrivate, loadDelivery, adminLogin } from './api.js';
 import { CONFIG, IS_WEBSITE } from './config.js';
 import { parseLocation, folderHref, navigate } from './router.js';
-import { showLoading, showFolder, showPassword, showMessage } from './views.js';
+import { showLoading, showFolder, showPassword, showMessage, showAdminLogin } from './views.js';
 import { openHelp } from './help.js';
 import { showWelcome } from './welcome.js';
 import { loadSite } from './site.js';
@@ -102,12 +102,18 @@ function unlock(hash, password) {
 function handleError(err, hash, path) {
   showPage();
   if (isAdmin(hash) && (err.status === 401 || err.status === 403)) {
-    // Admin mode runs on Stef's FileBrowser login; log in there and come back.
-    showMessage({
-      title: 'Log in to FileBrowser',
-      text: 'Admin mode uses your FileBrowser login. Log in there in this browser, then come back to this page.',
-      link: { href: '/login', label: 'Open FileBrowser' },
-      retry: () => render(),
+    // Admin mode runs on Stef's FileBrowser login: log in right here, then show the same page.
+    showAdminLogin({
+      onSubmit: async (password) => {
+        try {
+          await adminLogin(password);
+        } catch (e) {
+          throw e.status === 401 || e.status === 403 ? 'That password didn’t work. Please try again.'
+            : e.status === 0 ? 'No connection. Please try again.'
+              : `FileBrowser said: ${e.message}`;
+        }
+        render();
+      },
     });
   } else if (err.status === 401) {
     // The share needs a password and the one we have is missing or wrong (both look the same).

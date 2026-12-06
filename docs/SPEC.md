@@ -82,6 +82,10 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   album and photo menus and the folder's top bar. It copies an existing working link, or creates
   one with the same settings as FileBrowser's share form, except that new links expire after 30 days. Without that login FileBrowser refuses
   every admin request, so clients can't use it. No backend, no token in the code.
+  **Logging in:** without that login, admin mode asks for the password right there (the user name is
+  `adminUser` in `config.js`) and sends it the way FileBrowser's own login page does
+  (`adminLogin` in `api.js`, see `docs/API.md`, "Login"). FileBrowser sets its cookie; the gallery keeps
+  nothing.
   **Remove share link** (album menu, when the album has one; photo menu): after a confirm, deletes
   every share link of that folder or file (`DELETE /api/share?hash=…`); the publisher takes it off
   R2 on its next run.

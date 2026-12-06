@@ -49,6 +49,7 @@ export const CONFIG = {
   adminSlug: 'admin',          // the part after /gallery/ (share hashes are 22 random characters)
   adminApiBase: '/api',        // FileBrowser's logged-in API
   adminSource: 'files',        // FileBrowser source name
+  adminUser: 'admin',          // FileBrowser user that admin mode logs in as (only the password is asked)
   adminRootName: 'All files',  // title of the top folder
   // Chosen album cover: a small hidden file in the folder, {"cover": "<file name>"}. Hidden files
   // don't show in shares or their zips, but the gallery can still read this one by name.

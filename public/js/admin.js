@@ -56,7 +56,7 @@ Anyone with the link can look at everything in it, without downloading. The link
     }
     return share;
   } catch (err) {
-    showToast(err.status === 401 ? 'Log in to FileBrowser first' : `Couldn’t make a link for ${name}`);
+    showToast(err.status === 401 ? 'Your login ran out. Reload the page to log in again.' : `Couldn’t make a link for ${name}`);
     return null;
   } finally {
     busy = false;
@@ -87,7 +87,7 @@ Anyone with ${n === 1 ? 'the link' : 'these links'} loses access.${portfolio} Th
     showToast(n === 1 ? 'Share link removed' : `${n} share links removed`);
     return true;
   } catch (err) {
-    showToast(err.status === 401 ? 'Log in to FileBrowser first' : `Couldn’t remove the link for ${name}`);
+    showToast(err.status === 401 ? 'Your login ran out. Reload the page to log in again.' : `Couldn’t remove the link for ${name}`);
     return false;
   } finally {
     busy = false;
@@ -152,7 +152,7 @@ export async function preparePreviews(folderPath, name) {
       ? `Previews ready: ${done - failed} of ${files.length} in ${where} (${failed} failed)`
       : `Previews ready: ${files.length} in ${where}`);
   } catch (err) {
-    showToast(err.status === 401 ? 'Log in to FileBrowser first' : 'Couldn’t prepare previews');
+    showToast(err.status === 401 ? 'Your login ran out. Reload the page to log in again.' : 'Couldn’t prepare previews');
   } finally {
     preparing = false;
   }
