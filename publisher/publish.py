@@ -12,6 +12,7 @@ What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
      the website; recognised by their title) have downloads off and get previews only, never zips.
   3. Reads each share through FileBrowser's public share API (the same listing the gallery sees,
      so hidden files like .cover.json are left out and the "modified" values match exactly).
+     Portfolios also get each folder's hidden .cover.jpg (asked for by name), its own cover image.
   4. Makes two previews of every photo from its original and uploads them to R2: "grid" (640 px)
      and "view" (1600 px, the lightbox), resized with Lanczos, sharpened for screen, JPEG quality 75
      with the sRGB profile kept. Videos (and photos Pillow can't read) get FileBrowser's own stills
@@ -73,6 +74,7 @@ SHARE_VERSION = 1                              # bump to remake the website's sh
 MANIFEST_VERSION = 1
 PORTFOLIO_TITLE = "SHP - Portfolio"  # same as portfolioShare.title in public/js/config.js
 PORTFOLIO_SETTLE_SECONDS = 10  # portfolios and the website: edited by hand, and no zips to rebuild
+COVER_IMAGE = ".cover.jpg"  # a folder's own cover, hidden; same as coverImage in public/js/config.js
 WEBSITE = "website"  # the website's folder on R2; same as websiteKey in public/js/config.js
 PREVIEW_CACHE = "public, max-age=86400"  # 1 day: caps exposure if a purge ever fails
 ZIP_CACHE = "public, max-age=3600"       # 1 hour, same reason
@@ -153,9 +155,10 @@ def quote_path(path):
 
 
 def is_media(f):
-    """What the gallery shows (views.js mediaKind): photos with a preview, and videos."""
+    """What the gallery shows (views.js mediaKind): photos with a preview, and videos. Plus a folder's
+    hidden cover image (COVER_IMAGE), which gets previews like a photo but is only used as its cover."""
     if f.get("hidden"):
-        return False
+        return f.get("name") == COVER_IMAGE and (f.get("type") or "").startswith("image/")
     t = f.get("type") or ""
     return (t.startswith("image/") and f.get("hasPreview")) or t.startswith("video/")
 
@@ -212,9 +215,20 @@ class FileBrowser:
                 return None
             raise
 
-    def walk(self, share_hash):
+    def file_info(self, share_hash, path):
+        """One file's details, also of a hidden one (which listings leave out), or None if it isn't there."""
+        try:
+            return self._get("/public/api/resources", {"hash": share_hash, "path": path})
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise
+
+    def walk(self, share_hash, covers=False):
         """All files of a folder share as {path: file}, through the public listing, plus the
         folders' own created/modified times. (None, None) if it's a single-file share.
+        covers: also each folder's hidden COVER_IMAGE, asked for by name (one request per folder, so
+        only for portfolios, which are small).
 
         The folder times matter because copied files keep their original dates: a shoot from
         last year copied in today has only old file dates, but its folders are new."""
@@ -230,6 +244,9 @@ class FileBrowser:
             for f in listing.get("files") or []:
                 if not f.get("hidden"):
                     files[path + f["name"]] = f
+            cover = covers and self.file_info(share_hash, path + COVER_IMAGE)
+            if cover:
+                files[path + COVER_IMAGE] = {**cover, "name": COVER_IMAGE, "hidden": True}
             for d in listing.get("folders") or []:
                 if not d.get("hidden"):
                     queue.append(f"{path}{d['name']}/")
@@ -818,9 +835,13 @@ def read_website(fb, share_hash, previews, today):
                 photos[path + f["name"]] = f["modified"]
                 shown.append({"name": f["name"], "type": f["type"], "modified": f["modified"]})
         subfolders = sorted((d for d in listing.get("folders") or [] if not d.get("hidden")), key=lambda d: d["name"])
+        cover = read_json(fb, share_hash, f"{path}.cover.json").get("cover")
+        if previews.get(path + COVER_IMAGE):  # its own cover image goes before a chosen photo
+            photos[path + COVER_IMAGE] = previews[path + COVER_IMAGE]
+            cover = COVER_IMAGE
         folders[path] = {
             "name": listing.get("name"), "modified": listing.get("modified"), "page": text,
-            "cover": read_json(fb, share_hash, f"{path}.cover.json").get("cover"),
+            "cover": cover,
             "order": read_json(fb, share_hash, f"{path}.order.json") or None,
             "files": shown,
             "folders": [{"name": d["name"], "modified": d.get("modified")} for d in subfolders],
@@ -979,7 +1000,7 @@ def run_once(s, dry):
         if why_not:
             continue
         try:
-            files, folder_times = fb.walk(h)
+            files, folder_times = fb.walk(h, covers=is_portfolio(share))
         except urllib.error.HTTPError as e:
             log.warning("%s: can't read the share (%s), skipping this run", h, e.code)
             if h in published:

@@ -27,6 +27,12 @@ NAS at first; within about a minute the publisher starts putting them on R2.
 After that it's all in the folder: a new subfolder is a new card, and removing one removes its card.
 Covers and order work as everywhere: **Use as album cover** on a photo, **Arrange** in the folder.
 
+**A cover that isn't on the page:** save a photo in the folder as `.cover.jpg`. Starting with a dot
+makes it hidden: it's not among the photos, only on the card, at the top of the page and in the
+picture when its link is shared. It goes before **Use as album cover**; delete it to go back. For the
+wide cards a landscape picture works best (the card is 16:10; 1600 px wide is plenty). Hidden files
+don't show in FileBrowser's list unless its settings show them.
+
 ## Which card a subfolder gets
 
 | Subfolder has | Card |
@@ -123,7 +129,7 @@ GitHub (public/) → Cloudflare Worker "shp-website" → visitor
 
 On Cloudflare, every page has its own title, text and picture for WhatsApp, Instagram and the like:
 
-- **Picture:** the page's cover (**Use as album cover**), else its first photo. The home page and pages
+- **Picture:** the page's cover (`.cover.jpg`, else **Use as album cover**), else its first photo. The home page and pages
   without photos, such as the rates, get the logo (`public/assets/share-logo.png`; a new logo needs a new file
   name, or apps keep the old one). The publisher makes a wide version of the photos
   (1200 × 630) that keeps heads whole (`SHARE_CROP` in `publish.py`).

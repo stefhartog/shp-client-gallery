@@ -53,6 +53,9 @@ export const CONFIG = {
   // Chosen album cover: a small hidden file in the folder, {"cover": "<file name>"}. Hidden files
   // don't show in shares or their zips, but the gallery can still read this one by name.
   coverFile: '.cover.json',
+  // A folder's own cover image, hidden: put there by hand, shown only as the folder's cover (cards,
+  // album tiles, the top of its page) and never in the grid or a zip. It goes before coverFile.
+  coverImage: '.cover.jpg',
   // Order chosen with "Arrange" in admin mode, stored the same way: {"albums": [names], "files":
   // [names]}. A folder without one goes by mediaOrder (above).
   orderFile: '.order.json',

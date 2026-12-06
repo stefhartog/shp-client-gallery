@@ -207,7 +207,7 @@ export function shareExpiry(hash) {
 export function albumMedia(hash, folderPath) {
   const files = deliveries.get(hash)?.previews?.files;
   if (!files) return null;
-  return Object.keys(files).filter((p) => p.startsWith(folderPath)).sort()
+  return Object.keys(files).filter((p) => p.startsWith(folderPath) && !isCoverImage(p)).sort()
     .map((path) => ({ path, modified: files[path] }));
 }
 
@@ -223,7 +223,8 @@ export function deliveryCover(hash, folderPath, chosen) {
     return files[path] ? { path, modified: files[path] } : null;
   }
   const base = chosen ? folderPath + chosen : folderPath;
-  const photos = Object.keys(files).filter((p) => p.startsWith(base) && !/\.(mp4|m4v|mov)$/i.test(p)).sort();
+  const photos = Object.keys(files)
+    .filter((p) => p.startsWith(base) && !isCoverImage(p) && !/\.(mp4|m4v|mov)$/i.test(p)).sort();
   const own = photos.filter((p) => !p.slice(base.length).includes('/'));
   const path = own[0] || photos[0];
   return path ? { path, modified: files[path] } : null;
@@ -233,7 +234,8 @@ export function deliveryCover(hash, folderPath, chosen) {
 // for any other folder (so its cover comes from its own photos), or when the share isn't on R2.
 export function deliverySubfolders(hash, folderPath) {
   const files = deliveries.get(hash)?.previews?.files || {};
-  const inside = Object.keys(files).filter((p) => p.startsWith(folderPath)).map((p) => p.slice(folderPath.length));
+  const inside = Object.keys(files).filter((p) => p.startsWith(folderPath) && !isCoverImage(p))
+    .map((p) => p.slice(folderPath.length));
   if (inside.some((p) => !p.includes('/'))) return [];
   return [...new Set(inside.map((p) => p.split('/')[0]))];
 }
@@ -334,16 +336,21 @@ export const downloadUrl =(hash, path) => apiUrl('/resources/download', { hash, 
 export const zipUrl = (hash, paths) =>
   apiUrl('/resources/download', { hash, file: paths, algo: 'zip' });
 
-// The album cover chosen in admin mode (CONFIG.coverFile in the folder), or null if none.
+// The folder's cover: its own hidden cover image (CONFIG.coverImage) if it has one, else the photo
+// chosen in admin mode (CONFIG.coverFile), else null. Hidden files aren't in listings, so both are
+// asked for by name.
 export async function getCover(hash, folderPath) {
-  try {
-    if (IS_WEBSITE) return (await websiteFolder(folderPath)).cover;
-    const file = await getJson('/resources', { hash, path: folderPath + CONFIG.coverFile, content: 'true' }, hash);
-    return JSON.parse(file.content || '{}').cover || null;
-  } catch {
-    return null; // no cover file (404), or unreadable: use FileBrowser's own cover
-  }
+  if (IS_WEBSITE) return (await websiteFolder(folderPath).catch(() => ({}))).cover || null;
+  const image = getJson('/resources', { hash, path: folderPath + CONFIG.coverImage }, hash)
+    .then(() => CONFIG.coverImage, () => null);
+  const chosen = getJson('/resources', { hash, path: folderPath + CONFIG.coverFile, content: 'true' }, hash)
+    .then((file) => JSON.parse(file.content || '{}').cover || null)
+    .catch(() => null); // no cover file (404), or unreadable: use FileBrowser's own cover
+  return (await image) || chosen;
 }
+
+// A folder's own cover image: published with its previews, but not one of the album's photos.
+const isCoverImage = (path) => path.endsWith(`/${CONFIG.coverImage}`);
 
 // A folder's text for the website (its page.md, js/site.js), or null if it has none.
 export async function getPage(hash, folderPath) {

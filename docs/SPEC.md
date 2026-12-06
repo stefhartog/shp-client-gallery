@@ -115,6 +115,11 @@ Lightroom into a folder, create a share in FileBrowser, then send the gallery li
   To choose one for such a folder: open it, right-click an album → "Use as cover for <folder>" uses
   that album's picture. The path is stored relative to the folder ("Sub/SHP04821.jpg", or "Sub/"
   for FileBrowser's preview of that album), so it works in admin mode and in shares alike.
+- **A cover image of its own:** a photo saved in a folder as `.cover.jpg` (hidden, so it's not in the
+  grid, a zip or FileBrowser's share page) is that folder's cover, before a chosen one. Meant for the
+  website's wide cards: a landscape picture made for them. Listings leave hidden files out, so the
+  gallery asks for it by name (`getCover` in `api.js`). The publisher copies it for portfolio shares
+  only (asking per folder costs a request each); elsewhere it comes from FileBrowser.
 - **Arrange** (admin mode, on a computer; `js/arrange.js`): a button in a folder's top bar to drag
   its albums and photos into another order (or click one and use the arrow keys, Home and End).
   Stored as a hidden `.order.json` (`{"albums": [names], "files": [names]}`) in that folder, like
