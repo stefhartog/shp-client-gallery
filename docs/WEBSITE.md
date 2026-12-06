@@ -9,7 +9,9 @@ Website/
   Lanzarote 2027/         a trip: wide card on top
     page.md
     photos…
-  Fitness/  Beach/        genres: ordinary cards, no page.md needed
+  Portfolio/              wide card, like a trip but without dates
+    page.md               (only a Summary line, or nothing at all)
+    Fitness/  Beach/      genres: ordinary cards, no page.md needed
   Rates and contact/
     page.md               only text: a line with an arrow
 ```
@@ -30,6 +32,7 @@ Covers and order work as everywhere: **Use as album cover** on a photo, **Arrang
 | Subfolder has | Card |
 |---|---|
 | a `page.md` with a `When:` line | wide, on top, with the dates. Several trips: the nearest first (by `Until`) |
+| a `page.md` and photos or subfolders | wide too, without dates, below the trips (the portfolio) |
 | photos or subfolders | the usual stack |
 | only a `page.md` | a line of text with an arrow, at the bottom |
 
@@ -105,6 +108,9 @@ GitHub (public/) → Cloudflare Worker "shp-website" → visitor
 - **The Worker** (`deploy/website-worker.js`, settings in `wrangler.jsonc`) serves `public/`, the same
   files as the gallery, marked as the website. Cloudflare puts a new version live by itself on every push
   to `main`.
+- **Moved pages:** an address that's gone leads to the page that replaced it (`OLD_PAGES` in
+  `wrangler.jsonc`), or to the one folder with the same name elsewhere: `/Beach` to `/Portfolio/Beach`
+  after Beach was moved into Portfolio.
 - **Pages whose `Until` date has passed aren't there at all**, with everything in them: fine for templates
   and drafts. An old link to one says the page isn't here anymore.
 - **The share stays needed:** the publisher reads the folder through the portfolio link. If that link is

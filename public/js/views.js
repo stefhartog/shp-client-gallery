@@ -12,7 +12,7 @@ import { downloadZip } from './zipsheet.js';
 import { isTouchDevice } from './device.js';
 import { applyOrder, openArrange } from './arrange.js';
 import { sortByName, fixCounter, byDateTaken } from './order.js';
-import { homeIntro, pageIntro, pageButton, siteText, tripCard, textCard, sortCards, showSiteMenu } from './site.js';
+import { homeIntro, pageIntro, pageButton, siteText, wideCard, textCard, sortCards, showSiteMenu } from './site.js';
 import { watchMenuGesture } from './gestures.js';
 import { shareLink, removeShareLinks, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
@@ -359,10 +359,10 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
         h('p', {}, flagList(hash))));
   }
 
-  // The website's other cards: trips (wide, with dates) and pages without photos (the rates).
+  // The website's other cards: wide ones (trips, the portfolio) and pages without photos (the rates).
   const cardOf = (folder) => site?.cards.get(folder.name);
-  const { trips, albums: albumFolders, texts } = site
-    ? sortCards(folders, site.cards, !!order?.albums?.length) : { trips: [], albums: folders, texts: [] };
+  const { wide, albums: albumFolders, texts } = site
+    ? sortCards(folders, site.cards, !!order?.albums?.length) : { wide: [], albums: folders, texts: [] };
   const siteCards = (cls, list, make) => {
     return list.length ? h('section', { class: cls }, list.map((folder) => {
       const folderPath = `${path}${folder.name}/`;
@@ -581,7 +581,7 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
         }) : hero;
       show(top,
         isRoot ? null : section(page?.body),
-        siteCards('trip-cards', trips, tripCard), albums, siteCards('text-cards', texts, textCard),
+        siteCards('trip-cards', wide, wideCard), albums, siteCards('text-cards', texts, textCard),
         grid, section(page?.after), page && !isRoot ? pageButton({ page, home }) : null, page ? null : empty);
       if (videoCount) loadDurations(hash, photos, grid);
       currentGrid = grid;

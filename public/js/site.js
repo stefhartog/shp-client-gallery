@@ -39,20 +39,21 @@ async function readCards(hash, path, listing) {
 }
 
 /**
- * The subfolders by kind of card, in the order they're shown: { trips, albums, texts }. A card whose
+ * The subfolders by kind of card, in the order they're shown: { wide, albums, texts }. Wide cards are
+ * trips (a "When" line) and other pages with photos or subfolders, such as the portfolio. A card whose
  * "Until" date has passed is left out. folders: by name, or as Stef arranged them (arranged true);
- * trips he didn't arrange go by date, the nearest first.
+ * wide cards he didn't arrange go by date, the nearest trip first and pages without a date last.
  */
 export function sortCards(folders, cards, arranged) {
   const pageOf = (f) => cards.get(f.name)?.page;
   const shown = folders.filter((f) => !pageOf(f)?.isOver);
-  const isTrip = (f) => !!pageOf(f)?.isTrip;
-  const isText = (f) => !isTrip(f) && !!pageOf(f) && cards.get(f.name).empty;
+  const isWide = (f) => !!pageOf(f)?.isTrip || (!!pageOf(f) && !cards.get(f.name).empty);
+  const isText = (f) => !isWide(f) && !!pageOf(f);
   const day = (f) => Number(pageOf(f).until || 8.64e15); // no date: last
-  const trips = shown.filter(isTrip);
+  const wide = shown.filter(isWide);
   return {
-    trips: arranged ? trips : trips.sort((a, b) => day(a) - day(b)),
-    albums: shown.filter((f) => !isTrip(f) && !isText(f)),
+    wide: arranged ? wide : wide.sort((a, b) => day(a) - day(b)),
+    albums: shown.filter((f) => !isWide(f) && !isText(f)),
     texts: shown.filter(isText),
   };
 }
@@ -60,8 +61,8 @@ export function sortCards(folders, cards, arranged) {
 // The menu: the same pages as the cards on the landing page, in the same order.
 function menuOf(listing, cards, order) {
   const folders = applyOrder((listing.folders || []).filter((f) => !f.hidden).sort(sortByName), order?.albums);
-  const { trips, albums, texts } = sortCards(folders, cards, !!order?.albums?.length);
-  return [...trips, ...albums, ...texts].map((f) => ({
+  const { wide, albums, texts } = sortCards(folders, cards, !!order?.albums?.length);
+  return [...wide, ...albums, ...texts].map((f) => ({
     title: cards.get(f.name)?.page?.title || splitFolderName(f.name).title, path: `/${f.name}/`,
   }));
 }
@@ -156,10 +157,11 @@ function profile(site, value) {
 const outside = (href, cls, icon, label) =>
   h('a', { class: cls, href, target: '_blank', rel: 'noopener' }, h('span', { html: icon }), label);
 
-// A trip: wide, with its cover and dates. cover(): makes the picture.
-export const tripCard = ({ link, cover, title, page }) => link({ class: 'trip-card' }, cover(),
+// A wide card, with its cover: a trip (with its dates) or another page with photos, such as the portfolio.
+// cover(): makes the picture.
+export const wideCard = ({ link, cover, title, page }) => link({ class: 'trip-card' }, cover(),
   h('span', { class: 'trip-text' },
-    h('span', { class: 'trip-when' }, page.facts.find(([key]) => key.toLowerCase() === 'when')[1]),
+    page.isTrip ? h('span', { class: 'trip-when' }, page.facts.find(([key]) => key.toLowerCase() === 'when')[1]) : null,
     h('span', { class: 'trip-title' }, title),
     page.settings.summary ? h('span', { class: 'trip-summary' }, page.settings.summary) : null));
 

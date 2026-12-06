@@ -74,13 +74,19 @@ function pathOf(url) {
   }
 }
 
-// The page an address without one should lead to: what replaced a page of the old website, or the same
-// name with other capitals. null if there's nothing like it.
+// The page an address without one should lead to: what replaced a page of the old website, the same
+// name with other capitals, or a folder of that name that was moved into another (Beach into
+// Portfolio), if there's only one. null if there's nothing like it.
 function movedTo(path, site, env) {
   const same = (a, b) => a.toLowerCase() === b.toLowerCase();
   const old = Object.keys(env.OLD_PAGES || {}).find((name) => same(`${name}/`, path));
   const wanted = old ? `${env.OLD_PAGES[old]}/`.replace('//', '/') : path;
-  return Object.keys(site.folders).find((name) => same(name, wanted)) || null;
+  const names = Object.keys(site.folders);
+  const exact = names.find((name) => same(name, wanted));
+  if (exact || wanted === '/') return exact || null;
+  const last = (name) => name.split('/').at(-2);
+  const elsewhere = names.filter((name) => name !== '/' && same(last(name), last(wanted)));
+  return elsewhere.length === 1 ? elsewhere[0] : null;
 }
 
 const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
