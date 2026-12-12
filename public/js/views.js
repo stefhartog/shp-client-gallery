@@ -773,24 +773,35 @@ function downloadAllButton(hash, path, title, listing) {
   // FileBrowser's own zip of the whole folder: when the share isn't on R2, or its R2 zips no
   // longer match the folders (checked on the tap, see checkedDeliveryZips).
   const fileBrowserZip = () => downloadZip({ href: zipUrl(hash, path), size: listing.size, what });
+  // Usually the check is done before the tap (checkAhead). If not, the button shows a spinner, so
+  // it's clear the tap was seen, and more taps do nothing.
   let busy = false;
-  const checked = async (then) => {
+  const checked = async (button, then) => {
     if (busy) return;
     busy = true;
-    try {
-      const fresh = await checkedDeliveryZips(hash, path, listing);
-      if (fresh) then(fresh); else fileBrowserZip();
-    } finally {
-      busy = false;
-    }
+    const spinner = setTimeout(() => {
+      button.classList.add('is-busy');
+      button.setAttribute('aria-busy', 'true');
+    }, 100); // not for a check that's ready: it would only flash
+    const fresh = await checkedDeliveryZips(hash, path, null);
+    clearTimeout(spinner);
+    button.classList.remove('is-busy');
+    button.removeAttribute('aria-busy');
+    busy = false;
+    if (fresh) then(); else fileBrowserZip();
   };
+  // Shortly after the page opens, so the covers and photos get the connection first.
+  const checkAhead = (button) => setTimeout(() => {
+    if (button.isConnected) checkedDeliveryZips(hash, path, listing);
+  }, 800);
   const zipLink = (href, size, r2) => {
     const a = h('a', { class: 'button', href, download: true, title: 'Download everything in this album as a zip file' }, ...content(size));
     a.addEventListener('click', (e) => {
       e.preventDefault();
       if (!r2) fileBrowserZip();
-      else checked(() => downloadZip({ href, size, what }));
+      else checked(a, () => downloadZip({ href, size, what }));
     });
+    if (r2) checkAhead(a);
     return a;
   };
   const zips = deliveryZips(hash, path);
@@ -811,7 +822,7 @@ function downloadAllButton(hash, path, title, listing) {
   };
   const btn = h('button', { type: 'button', class: 'button', title: 'Choose which album to download' },
     ...content(total, 'Download zips'));
-  btn.addEventListener('click', () => checked(() => {
+  btn.addEventListener('click', () => checked(btn, () => {
     const r = btn.getBoundingClientRect();
     openMenu({
       title: isTouchDevice() ? 'Which album?' : `${plural(zips.length, 'zip file')} · ${formatBytes(total)}`,
@@ -826,5 +837,6 @@ function downloadAllButton(hash, path, title, listing) {
       x: r.left, y: r.bottom + 6,
     });
   }));
+  checkAhead(btn);
   return btn;
 }

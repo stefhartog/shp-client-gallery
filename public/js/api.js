@@ -287,25 +287,46 @@ export function deliveryZips(hash, folderPath) {
   return list.length ? list : null;
 }
 
+// One folder as it is now: { check: folderCheck of its own files (null without files), subs: names of
+// the folders in it }. Remembered for a few minutes, so a check done when the page opened is ready
+// when the client taps a download. listing: the folder's, if it was just loaded.
+const FOLDER_STATE_MS = 5 * 60 * 1000;
+const folderStates = new Map(); // hash + path -> { at, state: promise }
+function folderState(hash, path, listing) {
+  const key = hash + path;
+  const known = folderStates.get(key);
+  if (!listing && known && Date.now() - known.at < FOLDER_STATE_MS) return known.state;
+  const state = Promise.resolve(listing || getListing(hash, path)).then((l) => {
+    const files = (l.files || []).filter((f) => !f.hidden);
+    return {
+      check: files.length ? folderCheck(files) : null,
+      subs: (l.folders || []).filter((d) => !d.hidden).map((d) => d.name),
+    };
+  });
+  folderStates.set(key, { at: Date.now(), state });
+  state.catch(() => folderStates.delete(key)); // a bad connection: ask again next time
+  return state;
+}
+
+// { folder: check } of a folder and everything below it. All folders of a level are asked for at
+// once: one by one took a second or more with ten folders, and far longer on a phone.
+async function folderChecks(hash, path, listing) {
+  const { check, subs } = await folderState(hash, path, listing);
+  const below = await Promise.all(subs.map((name) => folderChecks(hash, `${path}${name}/`, null)));
+  return Object.assign(check ? { [path]: check } : {}, ...below);
+}
+
 // The R2 zips, but only if they still match the folders: if files were added, removed or
 // re-exported since the zips were built (say, while the publisher wasn't running), null, so the
-// download uses FileBrowser's zip, which is always current. Reads every folder below folderPath
-// once (listing: the one of folderPath itself, already loaded). Called when a client taps a
-// download, so a moment's wait is fine.
+// download uses FileBrowser's zip, which is always current. Called ahead of time when a page with a
+// zip button opens, and again on the tap (then it's usually ready at once). listing: the one of
+// folderPath itself, if already loaded.
 export async function checkedDeliveryZips(hash, folderPath, listing) {
   const zips = deliveryZips(hash, folderPath);
   const expected = deliveries.get(hash)?.zipChecks;
   if (!zips || !expected) return zips; // a manifest from before zipChecks: trust it
   try {
-    const actual = {};
-    const queue = [[folderPath, listing]];
-    while (queue.length) {
-      const [path, known] = queue.shift();
-      const l = known || await getListing(hash, path);
-      const files = (l.files || []).filter((f) => !f.hidden);
-      if (files.length) actual[path] = folderCheck(files);
-      for (const d of l.folders || []) if (!d.hidden) queue.push([`${path}${d.name}/`, null]);
-    }
+    const actual = await folderChecks(hash, folderPath, listing);
     const want = Object.keys(expected).filter((folder) => folder.startsWith(folderPath));
     const same = want.length === Object.keys(actual).length
       && want.every((folder) => actual[folder] === expected[folder]);
