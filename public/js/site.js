@@ -187,6 +187,12 @@ export function pageIntro({ page, title, cover }) {
     cover ? h('div', { class: 'page-cover' }, cover) : null);
 }
 
+// The videos of a page, right under its title: players in the page itself, not in the photo grid. Only
+// the length is loaded until someone presses play.
+export const pageVideos = (videos) => h('section', { class: 'page-videos' }, videos.map((v) => h('video', {
+  src: v.streamSrc, poster: v.lightboxSrc, controls: true, playsinline: true, preload: 'metadata', controlslist: 'nodownload',
+})));
+
 // The button to Instagram at the very bottom ("Ask for a spot"), or null.
 export function pageButton({ page, home }) {
   const instagram = profile('instagram', home.settings.instagram);

@@ -76,6 +76,8 @@ PORTFOLIO_TITLE = "SHP - Portfolio"  # same as portfolioShare.title in public/js
 PORTFOLIO_SETTLE_SECONDS = 10  # portfolios and the website: edited by hand, and no zips to rebuild
 COVER_IMAGE = ".cover.jpg"  # a folder's own cover, hidden; same as coverImage in public/js/config.js
 WEBSITE = "website"  # the website's folder on R2; same as websiteKey in public/js/config.js
+VIDEO_MAX_MB = 500  # bigger videos are left off the website: Cloudflare caches files up to 512 MB
+VIDEO_CHUNK = 16 * 1024 ** 2  # videos are fetched from FileBrowser in pieces of this size
 PREVIEW_CACHE = "public, max-age=86400"  # 1 day: caps exposure if a purge ever fails
 ZIP_CACHE = "public, max-age=3600"       # 1 hour, same reason
 
@@ -205,6 +207,23 @@ class FileBrowser:
             log.info("%s: %s: no original (%s), using FileBrowser's preview", share_hash, path, e.code)
             return None
 
+    def save_video(self, share_hash, path, f, target):
+        """Write a video to the file target. From /media/stream, like the player: /download refuses a
+        view-only share. It only answers requests for a piece, so piece by piece."""
+        query = urllib.parse.urlencode({"hash": share_hash, "file": path, "viewToken": f.get("viewToken") or ""})
+        done, total = 0, None
+        with open(target, "wb") as out:
+            while total is None or done < total:
+                req = urllib.request.Request(f"{self.s.fb_url}/public/api/media/stream?{query}",
+                                             headers={"Range": f"bytes={done}-{done + VIDEO_CHUNK - 1}"})
+                with urllib.request.urlopen(req, timeout=120) as res:
+                    body = res.read()
+                    size = int(res.headers["Content-Range"].rsplit("/", 1)[1])
+                if not body or (total is not None and size != total):
+                    raise RuntimeError("the video changed while it was being read")
+                out.write(body)
+                done, total = done + len(body), size
+
     def text(self, share_hash, path):
         """A small text file's contents, or None if it isn't there."""
         try:
@@ -278,7 +297,7 @@ class Storage:
                                 CopySource={"Bucket": self.s.r2_bucket, "Key": source})
 
     def upload_file(self, key, filename, content_type, cache_control, disposition):
-        """A big file (a zip) from disk; boto3 splits it into parts by itself."""
+        """A big file (a zip or a video) from disk; boto3 splits it into parts by itself."""
         if self.dry:
             return
         from boto3.s3.transfer import TransferConfig
@@ -810,10 +829,10 @@ def read_json(fb, share_hash, path):
 
 
 def read_website(fb, share_hash, previews, today):
-    """Everything the website's pages need: ({folder: its listing, text, cover and order}, {photo:
-    modified}). Folders whose "Until" date has passed are left out with all that's in them, so a finished
+    """Everything the website's pages need: ({folder: its listing, text, cover and order}, {photo or
+    video: modified}, {video: its listing entry}). Folders whose "Until" date has passed are left out with all that's in them, so a finished
     trip or a template isn't on the web at all. previews: the share's previews on R2."""
-    folders, photos, queue = {}, {}, ["/"]
+    folders, photos, videos, queue = {}, {}, {}, ["/"]
     while queue:
         path = queue.pop(0)
         listing = fb.listing(share_hash, path)
@@ -829,10 +848,16 @@ def read_website(fb, share_hash, previews, today):
         for f in sorted(files, key=lambda f: f["name"]):
             if not is_media(f):
                 continue
-            if f["type"].startswith("video/"):
-                log.warning("website: %s%s left out: videos only work in galleries", path, f["name"])
+            is_video = f["type"].startswith("video/")
+            if is_video and not f["name"].lower().endswith((".mp4", ".m4v")):
+                log.warning("website: %s%s left out: only mp4 plays everywhere", path, f["name"])
+            elif is_video and (f.get("size") or 0) > VIDEO_MAX_MB * 1024 ** 2:
+                log.warning("website: %s%s left out: %d MB is more than %d MB, export it smaller",
+                            path, f["name"], f["size"] // 1024 ** 2, VIDEO_MAX_MB)
             elif previews.get(path + f["name"]) == f.get("modified"):
                 photos[path + f["name"]] = f["modified"]
+                if is_video:
+                    videos[path + f["name"]] = f
                 shown.append({"name": f["name"], "type": f["type"], "modified": f["modified"]})
         subfolders = sorted((d for d in listing.get("folders") or [] if not d.get("hidden")), key=lambda d: d["name"])
         cover = read_json(fb, share_hash, f"{path}.cover.json").get("cover")
@@ -849,7 +874,7 @@ def read_website(fb, share_hash, previews, today):
         queue += [f"{path}{d['name']}/" for d in subfolders]
     for path, folder in folders.items():
         folder["folders"] = [d for d in folder["folders"] if f"{path}{d['name']}/" in folders]
-    return folders, photos
+    return folders, photos, videos
 
 
 def cover_photo(folders, photos, path):
@@ -863,8 +888,9 @@ def cover_photo(folders, photos, path):
         return path + chosen
     if chosen.endswith("/") and path + chosen in folders:
         return cover_photo(folders, photos, path + chosen)
-    if folder["files"]:
-        return path + folder["files"][0]["name"]
+    first = next((f["name"] for f in folder["files"] if not f["type"].startswith("video/")), None)
+    if first:
+        return path + first
     for sub in folder["folders"]:
         cover = cover_photo(folders, photos, f"{path}{sub['name']}/")
         if cover:
@@ -896,6 +922,38 @@ def add_share_pictures(share_hash, folders, photos, fb, storage, known):
     return used
 
 
+def add_videos(share_hash, folders, videos, fb, storage, known):
+    """Puts the pages' videos on R2 as they are, and gives each its "video": where it is. Like the share
+    pictures, a changed video gets another name. One that fails is left out and tried again on the
+    next run. known: the ones already on R2. Returns the ones in use."""
+    used = set()
+    for path, folder in folders.items():
+        shown = []
+        for item in folder["files"]:
+            f = videos.get(path + item["name"])
+            if f:
+                name = hashlib.sha256(f"{path}{f['name']}\0{f.get('size')}\0{f['modified']}".encode()).hexdigest()[:16]
+                key = f"videos/{name}.mp4"
+                if key not in known and key not in used:
+                    os.makedirs(storage.s.work_dir, exist_ok=True)
+                    tmp = os.path.join(storage.s.work_dir, "website-video.tmp")
+                    try:
+                        log.info("website: uploading %s%s (%d MB)", path, f["name"], (f.get("size") or 0) // 1024 ** 2)
+                        fb.save_video(share_hash, path + f["name"], f, tmp)
+                        storage.upload_file(f"{WEBSITE}/{key}", tmp, "video/mp4", PREVIEW_CACHE, "inline")
+                    except Exception as e:
+                        log.warning("website: %s%s left out for now (%s)", path, f["name"], e)
+                        continue
+                    finally:
+                        if os.path.exists(tmp):
+                            os.remove(tmp)
+                used.add(key)
+                item = {**item, "video": key}
+            shown.append(item)
+        folder["files"] = shown
+    return used
+
+
 def publish_website(websites, published, fb, storage, purger, state):
     """Put the website on R2 if anything changed. websites: [(hash, path, fingerprint)] of the portfolio
     shares with a page.md at the top. Without one (share deleted, FileBrowser unreachable) the last
@@ -914,9 +972,11 @@ def publish_website(websites, published, fb, storage, purger, state):
         return  # its photos are still settling or being copied: next run
 
     today = dt.datetime.now(dt.timezone.utc).date()
-    folders, photos = read_website(fb, share_hash, share.get("previews", {}), today)
+    folders, photos, videos = read_website(fb, share_hash, share.get("previews", {}), today)
     old_shares = record.get("shares", [])
     shares = add_share_pictures(share_hash, folders, photos, fb, storage, old_shares)
+    old_videos = record.get("videos", [])
+    video_keys = add_videos(share_hash, folders, videos, fb, storage, old_videos)
     content = {"version": 1, "folders": folders, "previews": {"sizes": list(PREVIEW_SIZES), "files": photos}}
     body = json.dumps(content, separators=(",", ":"), ensure_ascii=False).encode()
     digest = hashlib.sha256(body).hexdigest()
@@ -939,12 +999,13 @@ def publish_website(websites, published, fb, storage, purger, state):
     for p in gone:
         purger.add(preview_urls(storage, WEBSITE, p, old[p]))
     old_keys = [f"{WEBSITE}/{key}" for key in old_shares if key not in shares]
+    old_keys += [f"{WEBSITE}/{key}" for key in old_videos if key not in video_keys]
     storage.delete(old_keys)
     purger.add(storage.url(key) for key in old_keys)
     state["website"] = {"path": path, "digest": digest, "photos": photos, "previewVersion": PREVIEW_VERSION,
-                        "shares": sorted(shares)}
-    log.info("website: updated (%d pages, %d photos; %d photos copied, %d removed)",
-             len(folders), len(photos), len(todo), len(gone))
+                        "shares": sorted(shares), "videos": sorted(video_keys)}
+    log.info("website: updated (%d pages, %d photos, %d videos; %d copied, %d removed)",
+             len(folders), len(photos) - len(video_keys), len(video_keys), len(todo), len(gone))
 
 
 def folder_check(items):

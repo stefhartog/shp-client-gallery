@@ -1,7 +1,7 @@
 // Everything that draws a screen: loading, folder, password, messages.
-import { CONFIG } from './config.js';
+import { CONFIG, IS_WEBSITE } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
-import { previewUrl, fbPreviewUrl, isPortfolio, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, takenAt, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover, saveOrder } from './api.js';
+import { previewUrl, fbPreviewUrl, isPortfolio, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, takenAt, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, websiteVideoUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover, saveOrder } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
 import { createGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -12,7 +12,7 @@ import { downloadZip } from './zipsheet.js';
 import { isTouchDevice } from './device.js';
 import { applyOrder, openArrange } from './arrange.js';
 import { sortByName, fixCounter, byDateTaken } from './order.js';
-import { homeIntro, pageIntro, pageButton, siteText, wideCard, textCard, sortCards, showSiteMenu } from './site.js';
+import { homeIntro, pageIntro, pageVideos, pageButton, siteText, wideCard, textCard, sortCards, showSiteMenu } from './site.js';
 import { watchMenuGesture } from './gestures.js';
 import { shareLink, removeShareLinks, preparePreviews } from './admin.js';
 import { setHelpContext } from './help.js';
@@ -280,11 +280,15 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
       // FileBrowser's own previews, used if an R2 preview fails to load.
       gridFallback: fbPreviewUrl(hash, filePath, CONFIG.gridSize, file.modified),
       lightboxFallback: fbPreviewUrl(hash, filePath, CONFIG.lightboxSize, file.modified),
-      streamSrc: kind === 'video' ? streamUrl(hash, filePath, file.viewToken) : null,
+      streamSrc: kind !== 'video' ? null
+        : IS_WEBSITE ? websiteVideoUrl(file) : streamUrl(hash, filePath, file.viewToken),
       downloadHref: downloadUrl(hash, filePath),
       size: file.size || 0,
     };
   });
+  // The website shows its videos in the page itself (pageVideos), so there the grid is only photos.
+  const siteVideos = site ? photos.filter((p) => p.kind === 'video') : [];
+  if (site) photos = photos.filter((p) => p.kind === 'photo');
   const videoCount = photos.filter((p) => p.kind === 'video').length;
   const photoCount = photos.length - videoCount;
 
@@ -577,13 +581,12 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
       const top = isRoot ? homeIntro(home)
         : page ? pageIntro({
           page, title: page.title || title,
-          cover: photos.length ? albumCover(hash, path, listing.modified, true) : null,
+          cover: photos.length && !siteVideos.length ? albumCover(hash, path, listing.modified, true) : null,
         }) : hero;
-      show(top,
+      show(top, siteVideos.length ? pageVideos(siteVideos) : null,
         isRoot ? null : section(page?.body),
         siteCards('trip-cards', wide, wideCard), albums, siteCards('text-cards', texts, textCard),
-        grid, section(page?.after), page && !isRoot ? pageButton({ page, home }) : null, page ? null : empty);
-      if (videoCount) loadDurations(hash, photos, grid);
+        grid, section(page?.after), page && !isRoot ? pageButton({ page, home }) : null, page || siteVideos.length ? null : empty);
       currentGrid = grid;
       return;
     }

@@ -27,6 +27,9 @@ NAS at first; within about a minute the publisher starts putting them on R2.
 After that it's all in the folder: a new subfolder is a new card, and removing one removes its card.
 Covers and order work as everywhere: **Use as album cover** on a photo, **Arrange** in the folder.
 
+**A video** in the folder plays at the top of the page, in the place of the cover. The card still shows a
+photo, so give the folder a cover.
+
 **A cover that isn't on the page:** save a photo in the folder as `.cover.jpg`. Starting with a dot
 makes it hidden: it's not among the photos, only on the card, at the top of the page and in the
 picture when its link is shared. It goes before **Use as album cover**; delete it to go back. For the
@@ -122,7 +125,9 @@ GitHub (public/) → Cloudflare Worker "shp-website" → visitor
 - **The share stays needed:** the publisher reads the folder through the portfolio link. If that link is
   deleted, the last version of the website stays up and the log says so. To take the website down, remove
   the address from the Worker.
-- **Videos are left out** (the log says which): only galleries play them.
+- **Videos:** copied to R2 as they are (nothing makes them smaller), so export them for the web: mp4, H.264,
+  1080p, about 2000 Kb/s, "Network Optimization" on in DaVinci Resolve. Over 500 MB or not an mp4: left out,
+  and the log says so.
 - The link `files.stefhartog.com/gallery/<hash>` keeps working as a preview: it shows changes right away.
 
 ### When a link is shared

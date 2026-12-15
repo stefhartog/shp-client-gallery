@@ -85,6 +85,9 @@ async function websiteFolder(path) {
   return folder;
 }
 
+// A video on the website: its copy on R2, as the publisher listed it ("video": "videos/….mp4").
+export const websiteVideoUrl = (file) => `${CONFIG.deliveryBase}/${CONFIG.websiteKey}/${file.video}`;
+
 // The same answers FileBrowser gives for a portfolio share.
 async function websiteListing(path) {
   const { name, modified, page, files, folders } = await websiteFolder(path);
