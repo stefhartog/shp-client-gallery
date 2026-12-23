@@ -170,6 +170,12 @@ def is_media(f):
 
 # ---- FileBrowser -----------------------------------------------------------------------------
 
+# What FileBrowser answers for the text of a file that really is empty (getContent() in its files.go).
+EMPTY_FILE = "empty-file-x6OlSil"
+# Invisible characters an editor or network drive can leave behind in a text file.
+JUNK = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b\ufeff]")
+
+
 class FileBrowser:
     def __init__(self, s):
         self.s = s
@@ -228,14 +234,19 @@ class FileBrowser:
                 done, total = done + len(body), size
 
     def text(self, share_hash, path):
-        """A small text file's contents, or None if it isn't there."""
+        """A small text file's contents, or None if it isn't there. ValueError if FileBrowser won't give
+        the text: it then answers without any, just as if the file were empty, and a view-only share has
+        no other way to get at the file. Publishing that would blank a page."""
         try:
-            return self._get("/public/api/resources",
-                             {"hash": share_hash, "path": path, "content": "true"}).get("content") or ""
+            content = self._get("/public/api/resources",
+                                {"hash": share_hash, "path": path, "content": "true"}).get("content")
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
             raise
+        if not content:
+            raise ValueError(f"FileBrowser can't read {path} as text; save it again as plain text (UTF-8)")
+        return "" if content == EMPTY_FILE else JUNK.sub("", content)
 
     def file_info(self, share_hash, path):
         """One file's details, also of a hidden one (which listings leave out), or None if it isn't there."""

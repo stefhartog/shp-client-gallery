@@ -263,6 +263,11 @@ the share's folder listing (so also out of FileBrowser's own share page), but
 `GET /public/api/resources?hash=…&path=/.cover.json&content=true` still returns the file with
 its `content`. That's why the album cover lives in a hidden `.cover.json`. Missing file: 404.
 
+**Gotcha: no `content` doesn't mean empty.** FileBrowser leaves `content` out when it doesn't see the file
+as text (over 5% NUL bytes in the first 8 KB, or not valid UTF-8). A file that really is empty gives the
+marker `empty-file-x6OlSil`. A view-only share has no way to the raw bytes of such a file: `/download` and
+`/media/stream` answer 403, and the preview is a picture of the page (tested 2026-12-23).
+
 ## Single-file shares
 
 A share of one file: `GET /public/api/share/info` says `singleFileShare: true`, and
