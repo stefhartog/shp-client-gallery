@@ -191,5 +191,9 @@ each run ends with a `run done: …` line.
 ## Files
 
 - `publish.py`: the whole job (standard library + `boto3` + `Pillow`).
+- `models_site.py` is **not** in this folder: it belongs to the separate project `shp-models` (a website for models)
+  and comes from `E:\Code\shp-models\publisher\`. On the server it must sit next to `publish.py` in `src/`. A
+  portfolio link on a folder named `Website_Models` then goes to `models/` on R2. Without the file, only that
+  site isn't updated (the log says so); the galleries and the website go on as usual.
 - `state.json` (in `/data`): what's on R2 per share. Safe to delete: the next run then copies
   everything again.

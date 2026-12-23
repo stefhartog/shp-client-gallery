@@ -26,7 +26,8 @@ What it does, every run (see R2-DELIVERY-PLAN.md, section 3):
      every deleted or replaced URL from Cloudflare's cache.
   8. The website (the portfolio share with a page.md at the top, docs/WEBSITE.md): writes everything
      its pages need to website/site.json, with its own copies of the previews next to it. It then runs
-     entirely on Cloudflare and never asks this server for anything.
+     entirely on Cloudflare and never asks this server for anything. The models site (the project
+     shp-models; the folder MODELS_FOLDER) goes the same way, to models/.
 
 Run once:        python publish.py
 Run forever:     python publish.py --loop          (every INTERVAL_SECONDS)
@@ -76,6 +77,8 @@ PORTFOLIO_TITLE = "SHP - Portfolio"  # same as portfolioShare.title in public/js
 PORTFOLIO_SETTLE_SECONDS = 10  # portfolios and the website: edited by hand, and no zips to rebuild
 COVER_IMAGE = ".cover.jpg"  # a folder's own cover, hidden; same as coverImage in public/js/config.js
 WEBSITE = "website"  # the website's folder on R2; same as websiteKey in public/js/config.js
+MODELS = "models"  # the models site's folder on R2 (separate project, shp-models)
+MODELS_FOLDER = "Website_Models"  # a portfolio link on a folder with this name is the models site
 VIDEO_MAX_MB = 500  # bigger videos are left off the website: Cloudflare caches files up to 512 MB
 VIDEO_CHUNK = 16 * 1024 ** 2  # videos are fetched from FileBrowser in pieces of this size
 PREVIEW_CACHE = "public, max-age=86400"  # 1 day: caps exposure if a purge ever fails
@@ -898,7 +901,7 @@ def cover_photo(folders, photos, path):
     return None
 
 
-def add_share_pictures(share_hash, folders, photos, fb, storage, known):
+def add_share_pictures(site, share_hash, folders, photos, fb, storage, known):
     """Gives every page with photos its "share": the picture shown when its link is sent to someone. The
     name depends on the photo, so another cover means another address and no app can show the old one
     from memory. known: the ones already on R2. Returns the ones in use."""
@@ -913,16 +916,16 @@ def add_share_pictures(share_hash, folders, photos, fb, storage, known):
             try:
                 original = (fb.original_of_view_only(share_hash, cover)
                             or fb.preview(share_hash, cover, FB_SIZE["view"]))
-                storage.put(f"{WEBSITE}/{key}", make_share_picture(original), "image/jpeg", PREVIEW_CACHE)
+                storage.put(f"{site}/{key}", make_share_picture(original), "image/jpeg", PREVIEW_CACHE)
             except Exception as e:  # the page goes without a picture; tried again on the next run
-                log.warning("website: no share picture of %s (%s)", cover, e)
+                log.warning("%s: no share picture of %s (%s)", site, cover, e)
                 continue
         used.add(key)
         folder["share"] = key
     return used
 
 
-def add_videos(share_hash, folders, videos, fb, storage, known):
+def add_videos(site, share_hash, folders, videos, fb, storage, known):
     """Puts the pages' videos on R2 as they are, and gives each its "video": where it is. Like the share
     pictures, a changed video gets another name. One that fails is left out and tried again on the
     next run. known: the ones already on R2. Returns the ones in use."""
@@ -938,11 +941,11 @@ def add_videos(share_hash, folders, videos, fb, storage, known):
                     os.makedirs(storage.s.work_dir, exist_ok=True)
                     tmp = os.path.join(storage.s.work_dir, "website-video.tmp")
                     try:
-                        log.info("website: uploading %s%s (%d MB)", path, f["name"], (f.get("size") or 0) // 1024 ** 2)
+                        log.info("%s: uploading %s%s (%d MB)", site, path, f["name"], (f.get("size") or 0) // 1024 ** 2)
                         fb.save_video(share_hash, path + f["name"], f, tmp)
-                        storage.upload_file(f"{WEBSITE}/{key}", tmp, "video/mp4", PREVIEW_CACHE, "inline")
+                        storage.upload_file(f"{site}/{key}", tmp, "video/mp4", PREVIEW_CACHE, "inline")
                     except Exception as e:
-                        log.warning("website: %s%s left out for now (%s)", path, f["name"], e)
+                        log.warning("%s: %s%s left out for now (%s)", site, path, f["name"], e)
                         continue
                     finally:
                         if os.path.exists(tmp):
@@ -954,29 +957,34 @@ def add_videos(share_hash, folders, videos, fb, storage, known):
     return used
 
 
-def publish_website(websites, published, fb, storage, purger, state):
-    """Put the website on R2 if anything changed. websites: [(hash, path, fingerprint)] of the portfolio
-    shares with a page.md at the top. Without one (share deleted, FileBrowser unreachable) the last
-    version stays up: a website shouldn't vanish because of a click in FileBrowser."""
-    record = state.get("website", {})
+def publish_website(site, websites, published, fb, storage, purger, state):
+    """Put a website on R2 if anything changed. site: WEBSITE or MODELS. websites: [(hash, path,
+    fingerprint)] of its portfolio shares with a page.md at the top. Without one (share deleted,
+    FileBrowser unreachable) the last version stays up: a website shouldn't vanish because of a click
+    in FileBrowser."""
+    record = state.get(site, {})
     if not websites:
         if record:
-            log.warning("website: no portfolio share with a page.md found; the last version stays up")
+            log.warning("%s: no portfolio share with a page.md found; the last version stays up", site)
         return
     websites = sorted(websites, key=lambda w: (w[1] != record.get("path"), w[1] or "", w[0]))
     share_hash, path, fp = websites[0]
     if len({w[1] for w in websites}) > 1:
-        log.warning("website: several folders have a page.md at the top; using %s", path)
+        log.warning("%s: several folders have a page.md at the top; using %s", site, path)
     share = published.get(share_hash, {})
     if share.get("fingerprint") != fp:
         return  # its photos are still settling or being copied: next run
 
     today = dt.datetime.now(dt.timezone.utc).date()
     folders, photos, videos = read_website(fb, share_hash, share.get("previews", {}), today)
+    if site == MODELS:
+        import models_site  # from the project shp-models; here, so a problem in it can't stop the galleries
+        folders, photos = models_site.finish(folders, photos)
+        videos = {}
     old_shares = record.get("shares", [])
-    shares = add_share_pictures(share_hash, folders, photos, fb, storage, old_shares)
+    shares = add_share_pictures(site, share_hash, folders, photos, fb, storage, old_shares)
     old_videos = record.get("videos", [])
-    video_keys = add_videos(share_hash, folders, videos, fb, storage, old_videos)
+    video_keys = add_videos(site, share_hash, folders, videos, fb, storage, old_videos)
     content = {"version": 1, "folders": folders, "previews": {"sizes": list(PREVIEW_SIZES), "files": photos}}
     body = json.dumps(content, separators=(",", ":"), ensure_ascii=False).encode()
     digest = hashlib.sha256(body).hexdigest()
@@ -989,22 +997,22 @@ def publish_website(websites, published, fb, storage, purger, state):
     todo = [p for p, modified in photos.items() if old.get(p) != modified or not same_previews]
     for p in todo:
         for size in PREVIEW_SIZES:
-            storage.copy(preview_key(share_hash, size, p), preview_key(WEBSITE, size, p))
+            storage.copy(preview_key(share_hash, size, p), preview_key(site, size, p))
         if p in old:
-            purger.add(preview_urls(storage, WEBSITE, p, old[p]))
-    storage.put(f"{WEBSITE}/site.json", body, "application/json; charset=utf-8", "no-cache")
-    purger.add([storage.url(f"{WEBSITE}/site.json")])
+            purger.add(preview_urls(storage, site, p, old[p]))
+    storage.put(f"{site}/site.json", body, "application/json; charset=utf-8", "no-cache")
+    purger.add([storage.url(f"{site}/site.json")])
     gone = [p for p in old if p not in photos]  # only now: the new site.json no longer points at them
-    storage.delete(preview_key(WEBSITE, size, p) for p in gone for size in PREVIEW_SIZES)
+    storage.delete(preview_key(site, size, p) for p in gone for size in PREVIEW_SIZES)
     for p in gone:
-        purger.add(preview_urls(storage, WEBSITE, p, old[p]))
-    old_keys = [f"{WEBSITE}/{key}" for key in old_shares if key not in shares]
-    old_keys += [f"{WEBSITE}/{key}" for key in old_videos if key not in video_keys]
+        purger.add(preview_urls(storage, site, p, old[p]))
+    old_keys = [f"{site}/{key}" for key in old_shares if key not in shares]
+    old_keys += [f"{site}/{key}" for key in old_videos if key not in video_keys]
     storage.delete(old_keys)
     purger.add(storage.url(key) for key in old_keys)
-    state["website"] = {"path": path, "digest": digest, "photos": photos, "previewVersion": PREVIEW_VERSION,
-                        "shares": sorted(shares), "videos": sorted(video_keys)}
-    log.info("website: updated (%d pages, %d photos, %d videos; %d copied, %d removed)",
+    state[site] = {"path": path, "digest": digest, "photos": photos, "previewVersion": PREVIEW_VERSION,
+                   "shares": sorted(shares), "videos": sorted(video_keys)}
+    log.info("%s: updated (%d pages, %d photos, %d videos; %d copied, %d removed)", site,
              len(folders), len(photos) - len(video_keys), len(video_keys), len(todo), len(gone))
 
 
@@ -1052,7 +1060,7 @@ def run_once(s, dry):
     now = dt.datetime.now(dt.timezone.utc)
 
     # Pass 1: decide what stays on R2 and what needs copying (listings only, quick).
-    keep, todo, refresh, websites = set(), [], [], []
+    keep, todo, refresh, websites = set(), [], [], {WEBSITE: [], MODELS: []}
     for share in fb.shares():
         h = share.get("hash")
         if not h:
@@ -1072,7 +1080,8 @@ def run_once(s, dry):
         if not files:
             continue  # empty folder: nothing to show yet
         if is_portfolio(share) and any(p.lower() == "/page.md" for p in files):
-            websites.append((h, share.get("path"), fingerprint(files)))
+            folder = (share.get("path") or "").rstrip("/").rsplit("/", 1)[-1]
+            websites[MODELS if folder == MODELS_FOLDER else WEBSITE].append((h, share.get("path"), fingerprint(files)))
         # A share already on R2 whose files changed waits until the folder has been quiet for
         # SETTLE_MINUTES (newest file date or folder created/modified time), so an export into a live
         # gallery isn't copied halfway. A new link goes straight away: it's made after the export.
@@ -1129,10 +1138,11 @@ def run_once(s, dry):
     # Pass 3: copy what's new or changed. Portfolios and the website first: they're small, and shouldn't
     # wait for a whole shoot.
     def update_website():
-        try:
-            publish_website(websites, published, fb, storage, purger, state)
-        except Exception as e:  # must never hold up the clients' galleries
-            log.warning("website: not updated (%s); trying again next run", e)
+        for site, found in websites.items():
+            try:
+                publish_website(site, found, published, fb, storage, purger, state)
+            except Exception as e:  # must never hold up the clients' galleries
+                log.warning("%s: not updated (%s); trying again next run", site, e)
         purger.flush()
         save_state(s.state_file, state, dry)
 
