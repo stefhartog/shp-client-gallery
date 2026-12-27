@@ -3,7 +3,7 @@
 import { h } from './dom.js';
 
 // Lines at the top that are settings, not facts to show. Everything else up there is a fact.
-const SETTINGS = ['until', 'button', 'summary', 'instagram', 'patreon'];
+const SETTINGS = ['until', 'hidden', 'button', 'summary', 'instagram', 'patreon'];
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -17,7 +17,7 @@ function endOfDay(text) {
 }
 
 /**
- * The text of a page.md as { title, settings, facts, body, after, until, isTrip, isOver }.
+ * The text of a page.md as { title, settings, facts, body, after, until, isTrip, isOver, isHidden }.
  * title: the "# Title" line, or null. facts: [["When", "1-5 March 2027"], …] in the file's order.
  * body / after: the text above and below the photos ("[photos]" on a line of its own splits it).
  */
@@ -42,6 +42,7 @@ export function parsePage(text) {
     title, settings, facts, body: body.trim(), after: after.join('\n').trim(),
     isTrip: facts.some(([key]) => key.toLowerCase() === 'when'),
     until, isOver: !!until && until < new Date(),
+    isHidden: /^(yes|true|on)$/i.test(settings.hidden || ''), // no card and not in the menu, but the page works
   };
 }
 

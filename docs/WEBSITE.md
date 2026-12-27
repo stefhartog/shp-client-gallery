@@ -51,6 +51,10 @@ Once the `Until` date has passed, the card is gone. The page still opens for who
 The **menu** in the top bar (☰) lists *Home* and the same pages as the cards on the landing page, in the
 same order. There's nothing to keep up to date.
 
+**A page only for who has the link:** put `Hidden: yes` at the top of its `page.md`. It gets no card and no
+place in the menu, and search engines are asked to leave it out, but its address works as usual. Take the
+line out and it's a normal page again. It isn't secret: anyone with the address can open it.
+
 ## page.md
 
 Edit it in FileBrowser. Facts and settings come first, one per line, then the text:
@@ -84,6 +88,7 @@ This folds open when someone taps the question.
 - **Settings**, which aren't shown as facts:
   - `Summary`: one sentence, on the card and under the title.
   - `Until`: the last day to show the card: `1 March 2027` or `2027-03-01`.
+  - `Hidden`: `yes` for a page without a card or a place in the menu.
   - `Button`: the text on the button to Instagram, at the very bottom of the page. A trip has one anyway
     ("Ask for a spot").
   - On the landing page only: `Instagram` and `Patreon` (your name there). They're used by the

@@ -41,12 +41,13 @@ async function readCards(hash, path, listing) {
 /**
  * The subfolders by kind of card, in the order they're shown: { wide, albums, texts }. Wide cards are
  * trips (a "When" line) and other pages with photos or subfolders, such as the portfolio. A card whose
- * "Until" date has passed is left out. folders: by name, or as Stef arranged them (arranged true);
- * wide cards he didn't arrange go by date, the nearest trip first and pages without a date last.
+ * "Until" date has passed, or that says "Hidden: yes", is left out. folders: by name, or as Stef
+ * arranged them (arranged true); wide cards he didn't arrange go by date, the nearest trip first and
+ * pages without a date last.
  */
 export function sortCards(folders, cards, arranged) {
   const pageOf = (f) => cards.get(f.name)?.page;
-  const shown = folders.filter((f) => !pageOf(f)?.isOver);
+  const shown = folders.filter((f) => !pageOf(f)?.isOver && !pageOf(f)?.isHidden);
   const isWide = (f) => !!pageOf(f)?.isTrip || (!!pageOf(f) && !cards.get(f.name).empty);
   const isText = (f) => !isWide(f) && !!pageOf(f);
   const day = (f) => Number(pageOf(f).until || 8.64e15); // no date: last

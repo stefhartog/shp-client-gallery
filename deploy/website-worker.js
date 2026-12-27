@@ -112,6 +112,10 @@ function describe(path, folder, url, env) {
   };
 }
 
+// A page with "Hidden: yes", or one inside it.
+const isHidden = (path, site) => Object.entries(site?.folders || {}).some(([name, folder]) =>
+  name !== '/' && path.startsWith(name) && parsePage(folder.page || '').isHidden);
+
 async function page(url, env) {
   const path = pathOf(url);
   const [index, site] = await Promise.all([env.ASSETS.fetch(new URL('/', url)), readSite(env)]);
@@ -129,8 +133,8 @@ async function page(url, env) {
     const { title, tags } = describe(path, folder, url, env);
     rewriter.on('title', { element(el) { el.setInnerContent(title); el.after(`\n  ${tags}`, { html: true }); } });
   }
-  // Search engines are only welcome at the real address, not at the test address.
-  if (env.SITE_HOST && url.hostname === env.SITE_HOST) {
+  // Search engines are only welcome at the real address, not at the test address, and not on hidden pages.
+  if (env.SITE_HOST && url.hostname === env.SITE_HOST && !isHidden(path, site)) {
     rewriter.on('meta[name="robots"]', { element(el) { el.remove(); } });
   }
   return rewriter.transform(new Response(index.body, {
