@@ -17,9 +17,10 @@ function endOfDay(text) {
 }
 
 /**
- * The text of a page.md as { title, settings, facts, body, after, until, isTrip, isOver, isHidden }.
+ * The text of a page.md as { title, settings, facts, body, after, photosFirst, until, isTrip, isOver, isHidden }.
  * title: the "# Title" line, or null. facts: [["When", "1-5 March 2027"], …] in the file's order.
  * body / after: the text above and below the photos ("[photos]" on a line of its own splits it).
+ * photosFirst: with "[photos 5]" only the first 5 go there and the rest below all text; else null.
  */
 export function parsePage(text) {
   const lines = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').trim().split('\n');
@@ -36,10 +37,12 @@ export function parsePage(text) {
   while (lines.length && !lines[0].trim()) lines.shift();
   let title = null;
   if (/^#\s+/.test(lines[0] || '')) title = lines.shift().replace(/^#\s+/, '').trim();
-  const [body, ...after] = lines.join('\n').split(/^\s*\[photos\]\s*$/im);
+  const marker = /^\s*\[photos(?:\s+(\d+))?\]\s*$/im;
+  const [body, count, ...after] = lines.join('\n').split(marker).map((part) => part ?? '');
   const until = settings.until ? endOfDay(settings.until) : null;
   return {
-    title, settings, facts, body: body.trim(), after: after.join('\n').trim(),
+    title, settings, facts, body: body.trim(), after: after.filter((_, i) => i % 2 === 0).join('\n').trim(),
+    photosFirst: Number(count) || null,
     isTrip: facts.some(([key]) => key.toLowerCase() === 'when'),
     until, isOver: !!until && until < new Date(),
     isHidden: /^(yes|true|on)$/i.test(settings.hidden || ''), // no card and not in the menu, but the page works

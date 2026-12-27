@@ -42,8 +42,9 @@ function formatDuration(seconds) {
  * handlers.onDragTo(index)         touch: after a hold, the finger is now over this tile
  * handlers.onHoldEnd(x, y)         touch: the finger lifted after a hold (with or without a drag)
  * handlers.onHoldCancel()          touch: the browser took the gesture over (e.g. a scroll)
+ * fill: for a few photos on their own: every row fills the width, also the last one.
  */
-export function createGrid(items, handlers) {
+export function createGrid(items, handlers, { fill = false } = {}) {
   const grid = document.createElement('div');
   grid.className = 'grid';
   const rowsEl = document.createElement('div');
@@ -276,6 +277,22 @@ export function createGrid(items, handlers) {
     return row;
   }
 
+  // For `fill`: the rows, as [start, end, height], that together come closest to the target height.
+  function fullRows(start, avail, target) {
+    if (start >= items.length) return { cost: 0, rows: [] };
+    let best = null;
+    let sum = 0;
+    for (let end = start + 1; end <= items.length; end++) {
+      sum += ratios[end - 1];
+      const height = (avail - GAP() * (end - start - 1)) / sum;
+      const rest = fullRows(end, avail, target);
+      const cost = Math.log(height / target) ** 2 + rest.cost;
+      if (!best || cost < best.cost) best = { cost, rows: [[start, end, height], ...rest.rows] };
+      if (height < target / 2) break; // more photos only make it lower
+    }
+    return best;
+  }
+
   // Places as many complete rows as the known ratios allow, starting at `placed`.
   function placeRows() {
     const gap = GAP();
@@ -283,6 +300,12 @@ export function createGrid(items, handlers) {
     const avail = rowsEl.clientWidth || grid.clientWidth;
     if (!avail) return;
     width = avail;
+
+    if (fill && placed < items.length) {
+      if (ratios.includes(null)) return; // which rows are best depends on all of them
+      rowsEl.append(...fullRows(0, avail, target).rows.map((row) => makeRow(...row)));
+      placed = items.length;
+    }
 
     let start = placed;
     let sum = 0;
@@ -397,4 +420,22 @@ export function createGrid(items, handlers) {
   };
 
   return grid;
+}
+
+/**
+ * The photos in two grids, for a page with text in between: the first `count`, and the rest. Together
+ * they work as one for the lightbox (index = place among all photos). Returns { first, rest, both }.
+ */
+export function createSplitGrid(items, count, { onClick }) {
+  const first = createGrid(items.slice(0, count), { onClick }, { fill: true });
+  const rest = createGrid(items.slice(count), { onClick: (index, event) => onClick(index + count, event) });
+  const at = (index) => (index < count ? [first, index] : [rest, index - count]);
+  return {
+    first, rest,
+    both: {
+      destroy() { first.destroy(); rest.destroy(); },
+      revealPhoto(index) { const [grid, i] = at(index); grid.revealPhoto(i); },
+      thumbnailFor(index) { const [grid, i] = at(index); return grid.thumbnailFor(i); },
+    },
+  };
 }

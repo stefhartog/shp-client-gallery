@@ -97,6 +97,8 @@ This folds open when someone taps the question.
   cover comes below that list.
 - `# Title` is optional; without it, the folder's name is used. On the landing page it's the big line.
 - `[photos]` on its own line puts the text after it below the photos. Without it, all text comes first.
+  With a number, `[photos 5]`, only the first 5 photos go there and the rest come below all the text.
+  Which ones are first: **Arrange** in the folder.
 - `[instagram]` or `[patreon]` on its own line shows that button there, on any page; `[contact]` shows
   both next to each other. Now only used on *Rates and contact*.
 

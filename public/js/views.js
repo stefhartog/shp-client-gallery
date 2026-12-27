@@ -3,7 +3,7 @@ import { CONFIG, IS_WEBSITE } from './config.js';
 import { h, icons, formatBytes, plural } from './dom.js';
 import { previewUrl, fbPreviewUrl, isPortfolio, lightboxLongEdge, downloadUrl, zipUrl, deliveryZips, checkedDeliveryZips, shareExpiry, albumMedia, takenAt, deliveryCover, deliverySubfolders, deliveryStatus, getSharesFor, streamUrl, websiteVideoUrl, getFileInfo, getListing, isAdmin, getCover, setCover, clearCover, saveOrder } from './api.js';
 import { folderHref, parentPath, navigate } from './router.js';
-import { createGrid } from './grid.js';
+import { createGrid, createSplitGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { createSelection } from './selection.js';
 import { isFlagged, flagCount, flagList } from './flags.js';
@@ -554,7 +554,12 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
 
     grid = null;
     selection = null;
-    if (photos.length) {
+    // The website: a few photos between the texts, the rest at the bottom ("[photos 5]" in page.md).
+    const photosFirst = site && !isRoot ? site.page?.photosFirst : null;
+    const split = photosFirst && photos.length > photosFirst ? createSplitGrid(photos, photosFirst, {
+      onClick: (index) => openLightbox({ photos, index, grid: split.both, hash, canDownload, viewOnly: true }),
+    }) : null;
+    if (photos.length && !split) {
       // The grid reports clicks and menu gestures; the selection (created below) decides what
       // they mean.
       grid = createGrid(photos, portfolio ? {
@@ -586,8 +591,8 @@ export function showFolder({ hash, path, listing, info, rootName, order = null, 
       show(top, siteVideos.length ? pageVideos(siteVideos) : null,
         isRoot ? null : section(page?.body),
         siteCards('trip-cards', wide, wideCard), albums, siteCards('text-cards', texts, textCard),
-        grid, section(page?.after), page && !isRoot ? pageButton({ page, home }) : null, page || siteVideos.length ? null : empty);
-      currentGrid = grid;
+        split ? split.first : grid, section(page?.after), split?.rest, page && !isRoot ? pageButton({ page, home }) : null, page || siteVideos.length ? null : empty);
+      currentGrid = split ? split.both : grid;
       return;
     }
 
